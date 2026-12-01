@@ -67,7 +67,12 @@ data class LoudnessGainPlan(
 object LoudnessNormalizer {
     const val DEFAULT_TARGET_LUFS = -16f
     const val TRUE_PEAK_CEILING_DBTP = -1.5f
-    const val MAX_POSITIVE_GAIN_DB = 3f
+    /**
+     * Upward gain is permitted only when the measured true-peak margin supports
+     * it. The +6 dB cap is a policy ceiling, not a target: tracks with less
+     * peak headroom receive less gain, and no peak limiter is used to chase LUFS.
+     */
+    const val MAX_POSITIVE_GAIN_DB = 6f
     const val MAX_CUT_DB = -12f
 
     fun plan(integratedLufs: Float, truePeakDbtp: Float,
