@@ -147,6 +147,9 @@ class BatAudioProcessor : BaseAudioProcessor() {
         preLimiterPeak = 0f
         preLimiterRmsDb = -120f
         outputRmsDb = -120f
+        normalizationRequestedGainDb = 0f
+        abMatchRequestedGainDb = 0f
+        postGainAppliedDb = 0f
         truePeakLimiter?.reset()
         loudnessMeter?.reset()
         trackLoudnessResetPending = false
