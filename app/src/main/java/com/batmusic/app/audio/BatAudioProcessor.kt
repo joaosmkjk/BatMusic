@@ -263,8 +263,10 @@ class BatAudioProcessor : BaseAudioProcessor() {
         // This remains independent of tone processing so Original A/B can be level matched.
         val normalizationDb = config.normalizationGainDb.takeIf { it.isFinite() } ?: 0f
         val abMatchDb = config.abMatchGainDb.takeIf { it.isFinite() } ?: 0f
-        val postGainDb = ((if (config.normalizationEnabled) normalizationDb else 0f) +
-            abMatchDb).coerceIn(-12f, 6f)
+        normalizationRequestedGainDb = if (config.normalizationEnabled) normalizationDb else 0f
+        abMatchRequestedGainDb = abMatchDb
+        val postGainDb = (normalizationRequestedGainDb + abMatchRequestedGainDb).coerceIn(-12f, 6f)
+        postGainAppliedDb = postGainDb
         if (postGainDb != 0f) {
             val postGain = 10f.pow(postGainDb / 20f)
             for (index in 0 until frameCount * channels) samples[index] *= postGain
