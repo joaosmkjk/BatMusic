@@ -71,6 +71,16 @@ class BatAudioProcessor : BaseAudioProcessor() {
         private set
     @Volatile var outputRmsDb: Float = -120f
         private set
+    /** Gain requested by offline normalization for the current PCM block. */
+    @Volatile var normalizationRequestedGainDb: Float = 0f
+        private set
+    /** A/B level-match gain requested for the current PCM block. */
+    @Volatile var abMatchRequestedGainDb: Float = 0f
+        private set
+    /** Net post gain actually applied after the existing combined safety budget. */
+    @Volatile var postGainAppliedDb: Float = 0f
+        private set
+
     val momentaryLufs: Float get() = loudnessMeter?.momentaryLufs ?: LoudnessMeter.SILENCE_LUFS
     val integratedLufs: Float get() = loudnessMeter?.integratedLufs ?: LoudnessMeter.SILENCE_LUFS
 
