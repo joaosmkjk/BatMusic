@@ -18,11 +18,20 @@ class TrackLoudnessToolsTest {
     }
 
     @Test
-    fun quietTrackGetsOnlyBoundedPositiveGain() {
+    fun quietTrackGetsHeadroomBoundedPositiveGain() {
         val plan = LoudnessNormalizer.plan(integratedLufs = -35f, truePeakDbtp = -12f)
         assertNotNull(plan)
-        assertEquals(LoudnessNormalizer.MAX_POSITIVE_GAIN_DB, plan!!.appliedGainDb, 0.001f)
-        assertEquals(-32f, plan.predictedIntegratedLufs, 0.001f)
+        assertEquals(6f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(-29f, plan.predictedIntegratedLufs, 0.001f)
+        assertEquals(-6f, plan.predictedTruePeakDbtp, 0.001f)
+    }
+
+    @Test
+    fun availablePeakMarginOverridesPositiveGainCap() {
+        val plan = LoudnessNormalizer.plan(integratedLufs = -35f, truePeakDbtp = -4f)
+        assertNotNull(plan)
+        assertEquals(2.5f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP, plan.predictedTruePeakDbtp, 0.001f)
     }
 
     @Test
@@ -72,19 +81,18 @@ class TrackLoudnessToolsTest {
 
     @Test
     fun normalizationPolicyHandlesHighPeakAndQuietHighCrestTrack() {
-        // A track with a high peak must be attenuated even when it is quieter
-        // than the target; peak safety takes precedence over loudness matching.
         val highPeak = LoudnessNormalizer.plan(integratedLufs = -24f, truePeakDbtp = 0f)
         assertNotNull(highPeak)
         assertEquals(-1.5f, highPeak!!.appliedGainDb, 0.001f)
         assertEquals(-1.5f, highPeak.predictedTruePeakDbtp, 0.001f)
 
-        // Quiet material with ample peak margin may receive only the configured
-        // positive cap; the normalizer must not chase the target without bound.
+        // Even with a high target deficit, the fixed positive cap is never
+        // exceeded; the measured true-peak margin is an additional hard bound.
         val quiet = LoudnessNormalizer.plan(integratedLufs = -42f, truePeakDbtp = -18f)
         assertNotNull(quiet)
-        assertEquals(3f, quiet!!.appliedGainDb, 0.001f)
-        assertEquals(-39f, quiet.predictedIntegratedLufs, 0.001f)
+        assertEquals(6f, quiet!!.appliedGainDb, 0.001f)
+        assertEquals(-36f, quiet.predictedIntegratedLufs, 0.001f)
+        assertEquals(-12f, quiet.predictedTruePeakDbtp, 0.001f)
     }
 
     @Test
@@ -99,10 +107,12 @@ class TrackLoudnessToolsTest {
         )
         for ((lufs, peak) in cases) {
             val plan = LoudnessNormalizer.plan(lufs, peak) ?: continue
-            assertTrue("gain exceeded positive cap for LUFS=$lufs", plan.appliedGainDb <= 3f + 1e-4f)
+            assertTrue("gain exceeded positive cap for LUFS=$lufs",
+                plan.appliedGainDb <= LoudnessNormalizer.MAX_POSITIVE_GAIN_DB + 1e-4f)
             assertTrue("predicted TP exceeds ceiling for LUFS=$lufs, TP=$peak",
                 plan.predictedTruePeakDbtp <= LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP + 1e-4f)
-            assertTrue("gain exceeded cut cap for LUFS=$lufs", plan.appliedGainDb >= -12f - 1e-4f)
+            assertTrue("gain exceeded cut cap for LUFS=$lufs",
+                plan.appliedGainDb >= LoudnessNormalizer.MAX_CUT_DB - 1e-4f)
         }
     }
 }
