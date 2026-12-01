@@ -62,4 +62,39 @@ class BatAudioGainTelemetryTest {
         assertEquals(0f, processor.abMatchRequestedGainDb, 0.0001f)
         assertEquals(0f, processor.postGainAppliedDb, 0.0001f)
     }
+
+    @Test
+    fun appliesAbMatchWhenNormalizationIsDisabledAndClampsNegativeCombinedGain() {
+        val processor = configuredProcessor(
+            BatAudioSettings(
+                normalizationEnabled = false,
+                normalizationGainDb = 9f,
+                abMatchGainDb = -20f
+            )
+        )
+
+        processQuietBlock(processor)
+
+        assertEquals(0f, processor.normalizationRequestedGainDb, 0.0001f)
+        assertEquals(-20f, processor.abMatchRequestedGainDb, 0.0001f)
+        // The combined gain remains inside the established -12 dB safety budget.
+        assertEquals(-12f, processor.postGainAppliedDb, 0.0001f)
+    }
+
+    @Test
+    fun telemetryTracksActualCombinedGainWhenRequestsCancelEachOther() {
+        val processor = configuredProcessor(
+            BatAudioSettings(
+                normalizationEnabled = true,
+                normalizationGainDb = 5f,
+                abMatchGainDb = -5f
+            )
+        )
+
+        processQuietBlock(processor)
+
+        assertEquals(5f, processor.normalizationRequestedGainDb, 0.0001f)
+        assertEquals(-5f, processor.abMatchRequestedGainDb, 0.0001f)
+        assertEquals(0f, processor.postGainAppliedDb, 0.0001f)
+    }
 }
