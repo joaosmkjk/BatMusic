@@ -67,7 +67,7 @@ class LookaheadTruePeakLimiterStreamTest {
         )
         val outputLeft = FloatArray(left.size + limiter.latencyFrames + 4)
         val outputRight = FloatArray(outputLeft.size)
-        val scratchOutput = FloatArray(outputLeft.size * 2)
+        val scratchOutput = FloatArray(2)
         val scratch = FloatArray(2)
         val raw = IntArray(2)
         val outRaw = IntArray(2)
@@ -84,7 +84,7 @@ class LookaheadTruePeakLimiterStreamTest {
                 scratch[1] = right[frame]
                 if (limiter.processFrame(
                         scratch, 0, raw, true, true,
-                        scratchOutput, outRaw, written * 2, bypass, written
+                        scratchOutput, outRaw, 0, bypass, 0
                     )) {
                     outputLeft[written] = scratchOutput[0]
                     outputRight[written] = scratchOutput[1]
