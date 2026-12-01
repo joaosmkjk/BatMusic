@@ -1,0 +1,112 @@
+package com.batmusic.app.audio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/** Streaming contract tests for the true-peak limiter core. */
+class LookaheadTruePeakLimiterStreamTest {
+    @Test
+    fun linkedLimiterKeepsOversampledTransientBoundedAndPreservesChannelRatio() {
+        val sampleRate = 48_000
+        val frames = 8_192
+        val left = FloatArray(frames) { frame ->
+            (1.25 * sin(2.0 * PI * 12_000.0 * frame / sampleRate + PI / 4.0)).toFloat()
+        }
+        val right = FloatArray(frames) { left[it] * 0.5f }
+        val output = runLimiter(sampleRate, left, right, intArrayOf(1, 7, 31, 128, 509, 1024))
+
+        val peak = output.first.maxOf { abs(it) }
+        assertTrue("Limiter should engage on the over-ceiling inter-sample signal", output.third > 0f)
+        assertTrue("Output sample peak should remain below the configured ceiling", peak <= 0.8912509f)
+        for (index in 0 until frames) {
+            if (abs(output.first[index]) > 1e-5f) {
+                assertEquals("Linked channels must share gain", output.first[index] * 0.5f, output.second[index], 2e-5f)
+            }
+        }
+    }
+
+    @Test
+    fun outputIsIndependentOfInputBlockPartitionAndEosDrainEmitsTail() {
+        val sampleRate = 48_000
+        val frames = 5_000
+        val left = FloatArray(frames) { frame ->
+            val carrier = sin(2.0 * PI * 997.0 * frame / sampleRate)
+            val burst = if (frame in 1_700..2_100) 1.15 else 0.25
+            (carrier * burst).toFloat()
+        }
+        val right = FloatArray(frames) { left[it] * 0.7f }
+
+        val whole = runLimiter(sampleRate, left, right, intArrayOf(frames))
+        val split = runLimiter(sampleRate, left, right, intArrayOf(1, 19, 257, 3, 511, 1024, 2, 67))
+
+        assertEquals("Whole-stream processing must emit every real frame", frames, whole.first.size)
+        assertEquals("Partitioned processing must emit every real frame", frames, split.first.size)
+        for (index in 0 until frames) {
+            assertEquals("Block boundaries must not change left-channel PCM", whole.first[index], split.first[index], 1e-6f)
+            assertEquals("Block boundaries must not change right-channel PCM", whole.second[index], split.second[index], 1e-6f)
+        }
+    }
+
+    private fun runLimiter(
+        sampleRate: Int,
+        left: FloatArray,
+        right: FloatArray,
+        partitions: IntArray
+    ): Triple<FloatArray, FloatArray, Float> {
+        val limiter = LookaheadTruePeakLimiter(
+            sampleRate = sampleRate,
+            channels = 2,
+            ceiling = 0.8912509f,
+            marginDb = 0.5f,
+            lookaheadMs = 5f,
+            releaseMs = 120f
+        )
+        val outputLeft = FloatArray(left.size + limiter.latencyFrames + 4)
+        val outputRight = FloatArray(outputLeft.size)
+        val scratch = FloatArray(2)
+        val raw = IntArray(2)
+        val outRaw = IntArray(2)
+        val bypass = BooleanArray(outputLeft.size)
+        var written = 0
+        var cursor = 0
+        var minGain = 1f
+
+        while (cursor < left.size) {
+            val count = minOf(partitions[cursor % partitions.size], left.size - cursor)
+            limiter.beginBlock()
+            for (frame in cursor until cursor + count) {
+                scratch[0] = left[frame]
+                scratch[1] = right[frame]
+                if (limiter.processFrame(
+                        scratch, 0, raw, true, true,
+                        scratchOutput, outRaw, written * 2, bypass, written
+                    )) {
+                    outputLeft[written] = scratchOutput[0]
+                    outputRight[written] = scratchOutput[1]
+                    written++
+                }
+            }
+            minGain = minOf(minGain, limiter.blockMinimumGain)
+            cursor += count
+        }
+
+        limiter.beginBlock()
+        val drained = limiter.drain(scratchOutput, outRaw, bypass)
+        repeat(drained) { frame ->
+            outputLeft[written] = scratchOutput[frame * 2]
+            outputRight[written] = scratchOutput[frame * 2 + 1]
+            written++
+        }
+        minGain = minOf(minGain, limiter.blockMinimumGain)
+        assertEquals("EOS drain must flush lookahead latency", left.size, written)
+        return Triple(outputLeft.copyOf(written), outputRight.copyOf(written), minGain)
+    }
+
+    companion object {
+        private val scratchOutput = FloatArray(2 * 10_000)
+    }
+}
