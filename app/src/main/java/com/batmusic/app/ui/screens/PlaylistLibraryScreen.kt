@@ -276,6 +276,9 @@ internal fun PlaylistLibraryScreen(
         }
     }
     if (dialog != null) AlertDialog(
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        
         onDismissRequest = { dialog = null }, title = { Text(if (dialog == "create") "Nova playlist" else "Renomear playlist") },
         text = { OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Nome") }, singleLine = true) },
         confirmButton = { TextButton(onClick = {
@@ -284,6 +287,9 @@ internal fun PlaylistLibraryScreen(
         }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancelar") } }
     )
     if (adding && playlist != null) AlertDialog(
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        
         onDismissRequest = { adding = false },
         title = { Text("Adicionar faixas") },
         text = {
@@ -346,7 +352,10 @@ internal fun PlaylistLibraryScreen(
         },
         dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancelar") } }
     )
-    deleteConfirm?.let { id -> AlertDialog(onDismissRequest = { deleteConfirm = null }, title = { Text("Excluir playlist?") }, text = { Text("As músicas do dispositivo não serão removidas.") },
+    deleteConfirm?.let { id -> AlertDialog(
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        onDismissRequest = { deleteConfirm = null }, title = { Text("Excluir playlist?") }, text = { Text("As músicas do dispositivo não serão removidas.") },
         confirmButton = { TextButton(onClick = { onDelete(id); selected = null; deleteConfirm = null }) { Text("Excluir") } },
         dismissButton = { TextButton(onClick = { deleteConfirm = null }) { Text("Cancelar") } }) }
 }
