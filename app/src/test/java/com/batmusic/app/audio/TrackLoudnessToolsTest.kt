@@ -76,7 +76,7 @@ class TrackLoudnessToolsTest {
         accumulator.finish(-3f)
         accumulator.feed(FloatArray(480))
     }
-}
+
     @Test
     fun normalizationPolicyHandlesHighPeakAndQuietHighCrestTrack() {
         val highPeak = LoudnessNormalizer.plan(integratedLufs = -24f, truePeakDbtp = 0f)
@@ -102,4 +102,5 @@ class TrackLoudnessToolsTest {
             assertTrue("gain exceeded cut cap for LUFS=$lufs", plan.appliedGainDb >= -12f - 1e-4f)
         }
     }
-\n}
+
+}
