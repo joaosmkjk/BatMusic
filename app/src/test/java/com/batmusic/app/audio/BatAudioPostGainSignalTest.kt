@@ -64,6 +64,62 @@ class BatAudioPostGainSignalTest {
         assertTrue("Low-level test signal should remain unclipped", output.maxOf { abs(it) } < 0.2f)
     }
 
+
+    @Test
+    fun compressorPostGainAndSafetyLimiterRemainConsistentTogether() {
+        val sampleRate = 48_000
+        val frames = 16_000
+        val input = FloatArray(frames) { frame ->
+            (0.65 * sin(2.0 * PI * 997.0 * frame / sampleRate)).toFloat()
+        }
+        val processor = BatAudioProcessor().apply {
+            settings = BatAudioSettings(
+                enabled = true,
+                limiterEnabled = true,
+                batBoost = 100,
+                compressorEnabled = true,
+                compressorThresholdDb = -20f,
+                compressorRatio = 4f,
+                compressorAttackMs = 3f,
+                compressorReleaseMs = 100f,
+                compressorMakeupDb = 3f,
+                normalizationEnabled = true,
+                normalizationGainDb = 4f,
+                abMatchGainDb = 3f
+            )
+            configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_FLOAT))
+            flush()
+        }
+
+        val output = FloatArray(frames)
+        val inputBlock = ByteBuffer.allocateDirect(512 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        var inputOffset = 0
+        var outputOffset = 0
+        var limiterWasActive = false
+        while (inputOffset < frames) {
+            val count = minOf(512, frames - inputOffset)
+            inputBlock.clear()
+            repeat(count) { inputBlock.putFloat(input[inputOffset + it]) }
+            inputBlock.flip()
+            processor.queueInput(inputBlock)
+            outputOffset += readOutput(processor, output, outputOffset)
+            limiterWasActive = limiterWasActive || processor.limiterActive
+            inputOffset += count
+        }
+        processor.queueEndOfStream()
+        outputOffset += readOutput(processor, output, outputOffset)
+        limiterWasActive = limiterWasActive || processor.limiterActive
+
+        assertEquals("The stream must drain all real frames", frames, outputOffset)
+        assertEquals("Combined normalization and A/B gain must obey the +6 dB budget",
+            6f, processor.postGainAppliedDb, 0.0001f)
+        assertTrue("Compressor should report gain reduction on the sustained hot signal",
+            processor.compressorGainReductionDb > 0.5f)
+        assertTrue("Safety limiter should engage after compressor and post gain", limiterWasActive)
+        assertTrue("Output samples must stay under the configured -1 dBFS ceiling",
+            output.maxOf { abs(it) } <= 0.8912509f)
+    }
+
     private fun readOutput(processor: BatAudioProcessor, destination: FloatArray, offset: Int): Int {
         val output = processor.output.order(ByteOrder.nativeOrder()).asFloatBuffer()
         val count = output.remaining()
