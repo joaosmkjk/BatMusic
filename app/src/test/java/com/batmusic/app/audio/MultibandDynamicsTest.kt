@@ -1,6 +1,6 @@
 package com.batmusic.app.audio
 
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertArrayEquals\nimport org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
