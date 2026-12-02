@@ -71,6 +71,15 @@ class BatAudioProcessor : BaseAudioProcessor() {
         private set
     @Volatile var outputRmsDb: Float = -120f
         private set
+    /** Per-block requested offline normalization gain (before combined safety clamp). */
+    @Volatile var normalizationRequestedGainDb: Float = 0f
+        private set
+    /** Per-block requested A/B compensation gain. */
+    @Volatile var abMatchRequestedGainDb: Float = 0f
+        private set
+    /** Net post gain applied after the existing -12/+6 dB budget. */
+    @Volatile var postGainAppliedDb: Float = 0f
+        private set
     val momentaryLufs: Float get() = loudnessMeter?.momentaryLufs ?: LoudnessMeter.SILENCE_LUFS
     val integratedLufs: Float get() = loudnessMeter?.integratedLufs ?: LoudnessMeter.SILENCE_LUFS
 
@@ -137,6 +146,9 @@ class BatAudioProcessor : BaseAudioProcessor() {
         preLimiterPeak = 0f
         preLimiterRmsDb = -120f
         outputRmsDb = -120f
+        normalizationRequestedGainDb = 0f
+        abMatchRequestedGainDb = 0f
+        postGainAppliedDb = 0f
         truePeakLimiter?.reset()
         loudnessMeter?.reset()
         trackLoudnessResetPending = false
@@ -263,8 +275,10 @@ class BatAudioProcessor : BaseAudioProcessor() {
         // This remains independent of tone processing so Original A/B can be level matched.
         val normalizationDb = config.normalizationGainDb.takeIf { it.isFinite() } ?: 0f
         val abMatchDb = config.abMatchGainDb.takeIf { it.isFinite() } ?: 0f
-        val postGainDb = ((if (config.normalizationEnabled) normalizationDb else 0f) +
-            abMatchDb).coerceIn(-12f, 6f)
+        normalizationRequestedGainDb = if (config.normalizationEnabled) normalizationDb else 0f
+        abMatchRequestedGainDb = abMatchDb
+        val postGainDb = (normalizationRequestedGainDb + abMatchRequestedGainDb).coerceIn(-12f, 6f)
+        postGainAppliedDb = postGainDb
         if (postGainDb != 0f) {
             val postGain = 10f.pow(postGainDb / 20f)
             for (index in 0 until frameCount * channels) samples[index] *= postGain
