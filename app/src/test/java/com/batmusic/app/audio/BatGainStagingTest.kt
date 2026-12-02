@@ -30,11 +30,11 @@ class BatGainStagingTest {
     fun budgetAccountsForOverlappingPositiveEqBands() {
         val single = BatGainStaging.plan(
             BatAudioSettings(enabled = true, equalizerEnabled = true,
-                bandGainsDb = listOf(6f) + List(9) { 0f })
+                bandGainsDb = listOf(6f) + List(9) { 0f }), peakFilterGainDb = 6f
         )
         val stacked = BatGainStaging.plan(
             BatAudioSettings(enabled = true, equalizerEnabled = true,
-                bandGainsDb = List(10) { 6f })
+                bandGainsDb = List(10) { 6f }), peakFilterGainDb = 12f
         )
         assertTrue(stacked.estimatedPositiveStackDb > single.estimatedPositiveStackDb)
         assertTrue(stacked.estimatedPositiveStackDb <= 24f)
@@ -70,9 +70,10 @@ class BatGainStagingTest {
                 batBoost = 300,
                 compressorEnabled = true,
                 compressorMakeupDb = 24f
-            )
+            ), peakFilterGainDb = 36f
         )
-        assertEquals(96.0412f, plan.estimatedPositiveStackDb, 0.01f)
+        // The gain-budget implementation intentionally caps its summed estimate at 96 dB.
+        assertEquals(96f, plan.estimatedPositiveStackDb, 0.001f)
         assertTrue(plan.headroomDb.isFinite())
         assertTrue(plan.headroomDb > 0f)
         assertTrue(plan.inputGainDb.isFinite())
@@ -96,5 +97,18 @@ class BatGainStagingTest {
         assertTrue(plan.inputGainDb.isFinite())
         assertTrue(plan.headroomDb >= 0f)
         assertTrue(plan.inputGainDb <= 0f)
+    }
+
+    @Test fun exactBudgetFullyCompensatesExcessAboveSevenDb() {
+        val plan = BatGainStaging.plan(BatAudioSettings(enabled = true, preGainDb = 2f, batBoost = 200, compressorEnabled = true, compressorMakeupDb = 3f), peakFilterGainDb = 4f)
+        assertEquals(15.0206f, plan.estimatedPositiveStackDb, 0.002f)
+        assertEquals(8.0206f, plan.headroomDb, 0.002f)
+        assertEquals(-6.0206f, plan.inputGainDb, 0.002f)
+    }
+    @Test fun measuredFilterBudgetDoesNotSumNominalBandValues() {
+        val plan = BatGainStaging.plan(BatAudioSettings(enabled = true, equalizerEnabled = true, bandGainsDb = List(10) { 12f }, batBoost = 100), peakFilterGainDb = 13.4f)
+        assertEquals(13.4f, plan.estimatedPositiveStackDb, 0.001f)
+        assertEquals(6.4f, plan.headroomDb, 0.001f)
+        assertEquals(-6.4f, plan.inputGainDb, 0.001f)
     }
 }
