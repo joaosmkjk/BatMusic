@@ -257,7 +257,9 @@ internal fun PlaylistLibraryScreen(
         }
     }
     if (dialog != null) AlertDialog(
-        onDismissRequest = { dialog = null }, title = { Text(if (dialog == "create") "Nova playlist" else "Renomear playlist") },
+        onDismissRequest = { dialog = null },
+        shape = RoundedCornerShape(22.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp,
+        title = { Text(if (dialog == "create") "Nova playlist" else "Renomear playlist") },
         text = { OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Nome") }, singleLine = true) },
         confirmButton = { TextButton(onClick = {
             val saved = if (dialog == "create") onCreate(name) else selected?.let { onRename(it, name) } == true
@@ -266,6 +268,7 @@ internal fun PlaylistLibraryScreen(
     )
     if (adding && playlist != null) AlertDialog(
         onDismissRequest = { adding = false },
+        shape = RoundedCornerShape(22.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp,
         title = { Text("Adicionar faixas") },
         text = {
             val filteredAddable = songs.filter { song ->
@@ -327,7 +330,7 @@ internal fun PlaylistLibraryScreen(
         },
         dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancelar") } }
     )
-    deleteConfirm?.let { id -> AlertDialog(onDismissRequest = { deleteConfirm = null }, title = { Text("Excluir playlist?") }, text = { Text("As músicas do dispositivo não serão removidas.") },
+    deleteConfirm?.let { id -> AlertDialog(onDismissRequest = { deleteConfirm = null }, shape = RoundedCornerShape(22.dp), containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp, title = { Text("Excluir playlist?") }, text = { Text("As músicas do dispositivo não serão removidas.") },
         confirmButton = { TextButton(onClick = { onDelete(id); selected = null; deleteConfirm = null }) { Text("Excluir") } },
         dismissButton = { TextButton(onClick = { deleteConfirm = null }) { Text("Cancelar") } }) }
 }
