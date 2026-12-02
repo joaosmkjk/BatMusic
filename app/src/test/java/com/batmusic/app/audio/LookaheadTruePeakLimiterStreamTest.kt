@@ -68,10 +68,13 @@ class LookaheadTruePeakLimiterStreamTest {
         val outputLeft = FloatArray(left.size + limiter.latencyFrames + 4)
         val outputRight = FloatArray(outputLeft.size)
         val scratchOutput = FloatArray(2)
+        val drainOutput = FloatArray((limiter.latencyFrames + 2) * 2)
         val scratch = FloatArray(2)
         val raw = IntArray(2)
         val outRaw = IntArray(2)
+        val drainRaw = IntArray(drainOutput.size)
         val bypass = BooleanArray(outputLeft.size)
+        val drainBypass = BooleanArray(limiter.latencyFrames + 2)
         var written = 0
         var cursor = 0
         var minGain = 1f
@@ -96,10 +99,10 @@ class LookaheadTruePeakLimiterStreamTest {
         }
 
         limiter.beginBlock()
-        val drained = limiter.drain(scratchOutput, outRaw, bypass)
+        val drained = limiter.drain(drainOutput, drainRaw, drainBypass)
         repeat(drained) { frame ->
-            outputLeft[written] = scratchOutput[frame * 2]
-            outputRight[written] = scratchOutput[frame * 2 + 1]
+            outputLeft[written] = drainOutput[frame * 2]
+            outputRight[written] = drainOutput[frame * 2 + 1]
             written++
         }
         minGain = minOf(minGain, limiter.blockMinimumGain)
