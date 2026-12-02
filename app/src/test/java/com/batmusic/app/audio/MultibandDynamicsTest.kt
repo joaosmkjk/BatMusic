@@ -2,6 +2,7 @@ package com.batmusic.app.audio
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteOrder
