@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1157,54 +1158,57 @@ private fun NowPlayingScreen(
     onSeek: (Long) -> Unit, onFavorite: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
     onOpenAudio: () -> Unit, onOpenQueue: () -> Unit
 ) {
+    val compactPlayerLayout = LocalConfiguration.current.screenHeightDp < 760
     val targetScale = if (isPlaying) 1f else 0.94f
     val playScale = if (LocalBatAnimations.current) animateFloatAsState(targetScale, tween((180 / LocalBatAnimationSpeed.current).roundToInt()), label = "playScale").value else targetScale
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundAction("‹", "Voltar", onBack)
             Text("NOW PLAYING", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RoundAction(if (favorite) "♥" else "♡", "Favorito", onFavorite, if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            RoundAction(if (favorite) "♥" else "♡", if (favorite) "Remover dos favoritos" else "Adicionar aos favoritos", onFavorite, if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compactPlayerLayout) 12.dp else 18.dp))
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val artSize = maxWidth.coerceAtMost(340.dp)
-            Box(Modifier.size(artSize).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)))
-            Artwork(song.artworkUri, Modifier.size(artSize - 12.dp).clip(RoundedCornerShape(6.dp)), song.title)
+            val preferredSize = if (compactPlayerLayout) 250.dp else 320.dp
+            val artSize = maxWidth.coerceAtMost(preferredSize)
+            Box(Modifier.size(artSize).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)))
+            Artwork(song.artworkUri, Modifier.size(artSize - 10.dp).clip(RoundedCornerShape(8.dp)), song.title)
         }
         if (visualizerMode != "OFF") {
-            Spacer(Modifier.height(18.dp))
-            if (isPlaying) AudioVisualizer(visualizerMode, visualizerWaveform, visualizerSpectrum, visualizerIntensity, Modifier.fillMaxWidth().height(74.dp))
+            Spacer(Modifier.height(if (compactPlayerLayout) 10.dp else 16.dp))
+            if (isPlaying) AudioVisualizer(visualizerMode, visualizerWaveform, visualizerSpectrum, visualizerIntensity, Modifier.fillMaxWidth().height(if (compactPlayerLayout) 54.dp else 68.dp))
         }
-        Spacer(Modifier.height(24.dp))
-        Text(song.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-        Text(song.album, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f), fontSize = 13.sp)
+        Spacer(Modifier.height(if (compactPlayerLayout) 14.dp else 20.dp))
+        Text(song.title, color = MaterialTheme.colorScheme.onBackground, fontSize = if (compactPlayerLayout) 22.sp else 25.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        if (song.album.isNotBlank()) Text(song.album, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         playbackError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-            onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), colors = batSliderColors())
+            onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), colors = batSliderColors(),
+            modifier = Modifier.semantics { contentDescription = "Progresso da faixa" })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(position), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text(formatTime(duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            RoundAction("⇄", "Shuffle", onShuffle, if (shuffleEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
-            RoundAction("|‹", "Anterior", onPrevious)
-            Box(Modifier.size(76.dp).scale(playScale).clip(CircleShape).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary))).clickable(onClick = onPlayPause), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().padding(top = if (compactPlayerLayout) 8.dp else 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            RoundAction("⇄", "Shuffle ${if (shuffleEnabled) "ativado" else "desativado"}", onShuffle, if (shuffleEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+            RoundAction("|‹", "Faixa anterior", onPrevious)
+            Box(Modifier.size(72.dp).scale(playScale).clip(CircleShape).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary))).clickable(onClick = onPlayPause).semantics { contentDescription = if (isPlaying) "Pausar" else "Reproduzir"; role = Role.Button }, contentAlignment = Alignment.Center) {
                 Text(if (isPlaying) "Ⅱ" else "▶", color = MaterialTheme.colorScheme.background, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
-            RoundAction("›|", "Próxima", onNext)
-            RoundAction(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻", "Repeat", onRepeat,
+            RoundAction("›|", "Próxima faixa", onNext)
+            RoundAction(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻", when (repeatMode) { Player.REPEAT_MODE_ONE -> "Repetir faixa"; Player.REPEAT_MODE_ALL -> "Repetir fila"; else -> "Repetição desativada" }, onRepeat,
                 if (repeatMode == Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary)
         }
         Button(onClick = onOpenAudio, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.secondary),
-            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
             Text("◉   ABRIR BAT AUDIO", fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
         }
         TextButton(onClick = onOpenQueue, modifier = Modifier.fillMaxWidth()) {
             Text("☷   VER FILA DE REPRODUÇÃO", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
