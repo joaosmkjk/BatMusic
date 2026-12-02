@@ -478,6 +478,27 @@ private fun HomeScreen(
             }
         }
 
+        // Quick access keeps the Home focused on playlists and personal listening.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onOpenLibrary("Playlists") },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("♫  PLAYLISTS", fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { onOpenLibrary("Favoritos") },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("♥  FAVORITOS", fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+
         if (!hasPermission) {
             PanelCard {
                 Text("ÁUDIO LOCAL DESATIVADO", color = MaterialTheme.colorScheme.onBackground,
