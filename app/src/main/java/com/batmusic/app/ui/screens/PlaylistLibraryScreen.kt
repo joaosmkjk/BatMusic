@@ -3,6 +3,8 @@ package com.batmusic.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,14 +89,31 @@ internal fun PlaylistLibraryScreen(
             }
         }
         if (playlist == null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf("Playlists", "Pastas", "Todas", "Favoritos", "Histórico").forEach { tab ->
-                    FilterChip(selected = section == tab, onClick = { section = tab; selectedFolder = null; query = "" }, label = { Text(tab) })
+                    FilterChip(
+                        selected = section == tab,
+                        onClick = { section = tab; selectedFolder = null; query = "" },
+                        label = { Text(tab) }
+                    )
                 }
             }
-            if (section != "Playlists" && section != "Pastas") {
-                OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true, placeholder = { Text("Buscar música, artista, álbum ou pasta") })
+            if (section != "Playlists") {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    singleLine = true, shape = RoundedCornerShape(16.dp),
+                    label = { Text(if (section == "Pastas") "Filtrar pastas" else "Buscar na biblioteca") },
+                    placeholder = { Text(if (section == "Pastas") "Nome ou caminho da pasta" else "Música, artista, álbum ou pasta") },
+                    trailingIcon = {
+                        if (query.isNotBlank()) TextButton(onClick = { query = "" }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text("Limpar", fontSize = 12.sp)
+                        }
+                    }
+                )
             }
             if (section == "Pastas") {
                 val folderEntries = if (selectedFolder == null) folders.filterKeys { path -> query.isBlank() || path.contains(query, true) } else emptyMap()
