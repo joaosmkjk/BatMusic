@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -748,6 +749,9 @@ private fun BatAudioScreen(
     }
     if (savePresetDialog) AlertDialog(
         onDismissRequest = { savePresetDialog = false }, title = { Text("Salvar preset") },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
         text = { OutlinedTextField(presetName, { presetName = it.take(32) }, label = { Text("Nome") }, singleLine = true) },
         confirmButton = { TextButton(onClick = {
             if (onSavePreset(presetName)) { presetMessage = "Preset salvo"; editingPresetName = presetName.trim(); savePresetDialog = false }
@@ -757,6 +761,9 @@ private fun BatAudioScreen(
     )
     if (deletePresetDialog) AlertDialog(
         onDismissRequest = { deletePresetDialog = false }, title = { Text("Excluir preset?") },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
         text = { Text("O preset $presetToDelete será removido. As configurações atuais não mudam.") },
         confirmButton = { TextButton(onClick = { presetToDelete?.let(onDeletePreset); editingPresetName = null; deletePresetDialog = false }) { Text("Excluir") } },
         dismissButton = { TextButton(onClick = { deletePresetDialog = false }) { Text("Cancelar") } }
@@ -890,6 +897,9 @@ private fun BatCustomizerScreen(
     }
     if (dialog.isNotEmpty()) AlertDialog(
         onDismissRequest = { dialog = "" },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
         title = { Text(when (dialog) { "duplicate" -> "Criar perfil"; "export" -> "Exportar tema"; else -> "Importar tema JSON" }) },
         text = {
             if (dialog == "export") Text(dialogValue, fontSize = 10.sp, maxLines = 16, overflow = TextOverflow.Ellipsis)
@@ -1115,6 +1125,9 @@ private fun PlaybackQueueScreen(
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false }, title = { Text("Limpar fila?") },
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp,
         text = { Text("A fila atual será removida. A reprodução será interrompida.") },
         confirmButton = { TextButton(onClick = { onClear(); confirmClear = false }) { Text("Limpar") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancelar") } }
@@ -1379,15 +1392,15 @@ private fun AvatarMark(uri: String?, modifier: Modifier = Modifier, circular: Bo
 @Composable
 private fun RoundAction(label: String, description: String, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.onBackground) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button }, contentAlignment = Alignment.Center) {
             Text(label, color = tint, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun MiniControl(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.padding(horizontal = 2.dp).size(44.dp).clip(CircleShape).background(Color(0xFF2B2525)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun MiniControl(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, description: String = label) {
+    Box(modifier.padding(horizontal = 2.dp).size(48.dp).clip(CircleShape).background(Color(0xFF2B2525)).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button }, contentAlignment = Alignment.Center) {
         Text(label, color = MaterialTheme.colorScheme.secondary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
