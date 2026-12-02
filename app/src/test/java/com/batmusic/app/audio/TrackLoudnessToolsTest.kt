@@ -21,14 +21,15 @@ class TrackLoudnessToolsTest {
     }
 
     @Test
-    fun quietTrackGetsOnlyBoundedPositiveGain() {
+    fun quietTrackGetsHeadroomBoundedPositiveGain() {
         val plan = LoudnessNormalizer.plan(
             integratedLufs = -35f,
             truePeakDbtp = -12f
         )
         assertNotNull(plan)
-        assertEquals(LoudnessNormalizer.MAX_POSITIVE_GAIN_DB, plan!!.appliedGainDb, 0.001f)
-        assertEquals(-32f, plan.predictedIntegratedLufs, 0.001f)
+        assertEquals(6f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(-29f, plan.predictedIntegratedLufs, 0.001f)
+        assertEquals(-6f, plan.predictedTruePeakDbtp, 0.001f)
     }
 
     @Test
