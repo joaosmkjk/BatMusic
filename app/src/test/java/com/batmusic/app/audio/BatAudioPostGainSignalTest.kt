@@ -120,6 +120,74 @@ class BatAudioPostGainSignalTest {
             output.maxOf { abs(it) } <= 0.8912509f)
     }
 
+
+    @Test
+    fun compressorAndPostGainPcmAreInvariantToQueueBlockPartitioning() {
+        val sampleRate = 48_000
+        val frames = 18_000
+        val input = FloatArray(frames) { frame ->
+            val time = frame.toDouble() / sampleRate
+            val envelope = when {
+                time < 0.08 -> 0.12
+                time < 0.20 -> 0.72
+                time < 0.28 -> 0.24
+                else -> 0.55
+            }
+            (envelope * sin(2.0 * PI * 733.0 * frame / sampleRate)).toFloat()
+        }
+        val settings = BatAudioSettings(
+            enabled = true,
+            limiterEnabled = true,
+            batBoost = 100,
+            compressorEnabled = true,
+            compressorThresholdDb = -24f,
+            compressorRatio = 5f,
+            compressorAttackMs = 4f,
+            compressorReleaseMs = 160f,
+            compressorMakeupDb = 2f,
+            normalizationEnabled = true,
+            normalizationGainDb = 2f,
+            abMatchGainDb = 1f
+        )
+
+        val singleBlock = processStream(input, settings, intArrayOf(frames))
+        val irregularBlocks = processStream(input, settings, intArrayOf(1, 37, 509, 2, 1_021, 113, 7, 2_003))
+
+        assertEquals("Both partitionings must drain the complete stream", frames, singleBlock.size)
+        assertEquals("Irregular partitioning must also drain every frame", frames, irregularBlocks.size)
+        for (frame in 0 until frames) {
+            assertEquals("Compressor/post-gain chain changed at frame $frame",
+                singleBlock[frame], irregularBlocks[frame], 1e-6f)
+        }
+    }
+
+    private fun processStream(input: FloatArray, settings: BatAudioSettings, partitions: IntArray): FloatArray {
+        val processor = BatAudioProcessor().apply {
+            this.settings = settings
+            configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_FLOAT))
+            flush()
+        }
+        val output = FloatArray(input.size)
+        val block = ByteBuffer.allocateDirect(2_048 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        var inputOffset = 0
+        var outputOffset = 0
+        var partitionIndex = 0
+        while (inputOffset < input.size) {
+            val count = minOf(partitions[partitionIndex % partitions.size], input.size - inputOffset)
+            block.clear()
+            repeat(count) { block.putFloat(input[inputOffset + it]) }
+            block.flip()
+            processor.queueInput(block)
+            outputOffset += readOutput(processor, output, outputOffset)
+            inputOffset += count
+            partitionIndex++
+        }
+        processor.queueEndOfStream()
+        outputOffset += readOutput(processor, output, outputOffset)
+        assertEquals("Processor EOS must flush pending lookahead", input.size, outputOffset)
+        return output.copyOf(outputOffset)
+    }
+
     private fun readOutput(processor: BatAudioProcessor, destination: FloatArray, offset: Int): Int {
         val output = processor.output.order(ByteOrder.nativeOrder()).asFloatBuffer()
         val count = output.remaining()
