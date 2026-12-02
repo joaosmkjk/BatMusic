@@ -42,10 +42,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1158,28 +1161,29 @@ private fun NowPlayingScreen(
     onSeek: (Long) -> Unit, onFavorite: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
     onOpenAudio: () -> Unit, onOpenQueue: () -> Unit
 ) {
+    val compactPlayerLayout = LocalConfiguration.current.screenHeightDp < 760
     val targetScale = if (isPlaying) 1f else 0.94f
     val playScale = if (LocalBatAnimations.current) animateFloatAsState(targetScale, tween((180 / LocalBatAnimationSpeed.current).roundToInt()), label = "playScale").value else targetScale
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundAction("‹", "Voltar", onBack)
             Text("NOW PLAYING", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RoundAction(if (favorite) "♥" else "♡", "Favorito", onFavorite, if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            RoundAction(if (favorite) "♥" else "♡", if (favorite) "Remover dos favoritos" else "Adicionar aos favoritos", onFavorite, if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compactPlayerLayout) 10.dp else 16.dp))
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val artSize = maxWidth.coerceAtMost(340.dp)
+            val artSize = maxWidth.coerceAtMost(if (compactPlayerLayout) 250.dp else 320.dp)
             Box(Modifier.size(artSize).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)))
-            Artwork(song.artworkUri, Modifier.size(artSize - 12.dp).clip(RoundedCornerShape(6.dp)), song.title)
+            Artwork(song.artworkUri, Modifier.size(artSize - 10.dp).clip(RoundedCornerShape(8.dp)), song.title)
         }
         if (visualizerMode != "OFF") {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (compactPlayerLayout) 10.dp else 16.dp))
             if (isPlaying) AudioVisualizer(visualizerMode, visualizerWaveform, visualizerSpectrum, visualizerIntensity, Modifier.fillMaxWidth().height(74.dp))
         }
-        Spacer(Modifier.height(24.dp))
-        Text(song.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
-        Text(song.album, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f), fontSize = 13.sp)
+        Spacer(Modifier.height(if (compactPlayerLayout) 14.dp else 22.dp))
+        Text(song.title, color = MaterialTheme.colorScheme.onBackground, fontSize = if (compactPlayerLayout) 22.sp else 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(song.album, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         playbackError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
@@ -1393,7 +1397,7 @@ private fun AvatarMark(uri: String?, modifier: Modifier = Modifier, circular: Bo
 @Composable
 private fun RoundAction(label: String, description: String, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.onBackground) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button }, contentAlignment = Alignment.Center) {
             Text(label, color = tint, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         }
     }
