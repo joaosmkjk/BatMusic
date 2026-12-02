@@ -30,11 +30,11 @@ class BatGainStagingTest {
     fun budgetAccountsForOverlappingPositiveEqBands() {
         val single = BatGainStaging.plan(
             BatAudioSettings(enabled = true, equalizerEnabled = true,
-                bandGainsDb = listOf(6f) + List(9) { 0f })
+                bandGainsDb = listOf(6f) + List(9) { 0f }), peakFilterGainDb = 6f
         )
         val stacked = BatGainStaging.plan(
             BatAudioSettings(enabled = true, equalizerEnabled = true,
-                bandGainsDb = List(10) { 6f })
+                bandGainsDb = List(10) { 6f }), peakFilterGainDb = 12f
         )
         assertTrue(stacked.estimatedPositiveStackDb > single.estimatedPositiveStackDb)
         assertTrue(stacked.estimatedPositiveStackDb <= 24f)
@@ -70,7 +70,7 @@ class BatGainStagingTest {
                 batBoost = 300,
                 compressorEnabled = true,
                 compressorMakeupDb = 24f
-            )
+            ), peakFilterGainDb = 36f
         )
         assertEquals(96.0412f, plan.estimatedPositiveStackDb, 0.01f)
         assertTrue(plan.headroomDb.isFinite())
