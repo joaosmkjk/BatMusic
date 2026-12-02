@@ -1230,7 +1230,7 @@ private fun NowPlayingScreen(
         TextButton(onClick = onOpenQueue, modifier = Modifier.fillMaxWidth()) {
             Text("☷   VER FILA DE REPRODUÇÃO", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
