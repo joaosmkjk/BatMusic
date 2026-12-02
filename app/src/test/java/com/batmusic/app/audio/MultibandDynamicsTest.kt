@@ -176,21 +176,30 @@ class MultibandDynamicsTest {
     }
 
     @Test
-    fun repeatedResetMatchesFreshProcessorAfterSilence() {
-        val dynamics = MultibandDynamics(44_100, 2)
-        val silence = FloatArray(2_048)
-        dynamics.process(silence, silence.size / 2)
-        dynamics.reset()
-        dynamics.reset()
+    fun repeatedResetMatchesFreshProcessorAfterPreviousTrack() {
+        fun configured() = MultibandDynamics(44_100, 2).apply {
+            thresholdDb = -21f
+            ratio = 3.5f
+            attackMs = 6f
+            releaseMs = 180f
+            makeupDb = 2f
+            updateTimeConstants()
+        }
+        val reused = configured()
+        val previousTrack = FloatArray(4_096) { index ->
+            (0.85 * sin(2.0 * PI * 90.0 * (index / 2) / 44_100)).toFloat()
+        }
+        reused.process(previousTrack, previousTrack.size / 2)
+        reused.reset()
+        reused.reset()
 
         val probe = FloatArray(1_024) { index ->
             (0.3 * sin(2.0 * PI * 350.0 * (index / 2) / 44_100)).toFloat()
         }
         val expected = probe.copyOf()
-        dynamics.process(probe, probe.size / 2)
-        val fresh = MultibandDynamics(44_100, 2)
-        fresh.process(expected, expected.size / 2)
-        assertArrayEquals(expected, probe, 0f)
+        reused.process(probe, probe.size / 2)
+        configured().process(expected, expected.size / 2)
+        assertArrayEquals("multiple resets must isolate the next track", expected, probe, 0f)
     }
 
 }
