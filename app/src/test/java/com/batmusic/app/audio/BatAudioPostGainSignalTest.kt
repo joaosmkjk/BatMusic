@@ -168,7 +168,7 @@ class BatAudioPostGainSignalTest {
             flush()
         }
         val output = FloatArray(input.size)
-        val block = ByteBuffer.allocateDirect(2_048 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        val block = ByteBuffer.allocateDirect(input.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
         var inputOffset = 0
         var outputOffset = 0
         var partitionIndex = 0
