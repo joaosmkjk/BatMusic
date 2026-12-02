@@ -72,7 +72,8 @@ class BatGainStagingTest {
                 compressorMakeupDb = 24f
             ), peakFilterGainDb = 36f
         )
-        assertEquals(96.0412f, plan.estimatedPositiveStackDb, 0.01f)
+        // The gain-budget implementation intentionally caps its summed estimate at 96 dB.
+        assertEquals(96f, plan.estimatedPositiveStackDb, 0.001f)
         assertTrue(plan.headroomDb.isFinite())
         assertTrue(plan.headroomDb > 0f)
         assertTrue(plan.inputGainDb.isFinite())
