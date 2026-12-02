@@ -15,7 +15,7 @@ class LoudnessNormalizationBoundaryTest {
         )
 
         assertNotNull(plan)
-        assertEquals(3f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(LoudnessNormalizer.MAX_POSITIVE_GAIN_DB, plan!!.appliedGainDb, 0.001f)
         assertTrue(plan.predictedTruePeakDbtp <= LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP)
     }
 
