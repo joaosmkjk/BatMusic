@@ -20,7 +20,7 @@ class LookaheadTruePeakLimiterStreamTest {
         val output = runLimiter(sampleRate, left, right, intArrayOf(1, 7, 31, 128, 509, 1024))
 
         val peak = output.first.maxOf { abs(it) }
-        assertTrue("Limiter should engage on the over-ceiling inter-sample signal", output.third > 0f)
+        assertTrue("Limiter gain must be reduced for the over-ceiling signal", output.third > 0f && output.third < 0.999999f)
         assertTrue("Output sample peak should remain below the configured ceiling", peak <= 0.8912509f)
         for (index in 0 until frames) {
             if (abs(output.first[index]) > 1e-5f) {
