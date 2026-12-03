@@ -20,7 +20,7 @@ class LookaheadTruePeakLimiterStreamTest {
         val output = runLimiter(sampleRate, left, right, intArrayOf(1, 7, 31, 128, 509, 1024))
 
         val peak = output.first.maxOf { abs(it) }
-        val outputTruePeakDbtp = measureTruePeakDbtp(output.first, output.second)
+        val outputTruePeakDbtp = measureTruePeakDbtp(output.first, output.second, sampleRate)
         assertTrue("Limiter gain must be reduced for the over-ceiling signal", output.third > 0f && output.third < 0.999999f)
         assertTrue("Output sample peak should remain below the configured ceiling", peak <= 0.8912509f)
         assertTrue(
@@ -87,22 +87,22 @@ class LookaheadTruePeakLimiterStreamTest {
         assertEquals("Whole-stream processing must emit every real frame", frames, whole.first.size)
         assertEquals("Partitioned processing must emit every real frame", frames, split.first.size)
         assertTrue("Whole-stream output true peak must remain bounded",
-            measureTruePeakDbtp(whole.first, whole.second) <= 20.0 * kotlin.math.log10(0.8912509) + 0.1)
+            measureTruePeakDbtp(whole.first, whole.second, sampleRate) <= 20.0 * kotlin.math.log10(0.8912509) + 0.1)
         assertTrue("Partitioned output true peak must remain bounded",
-            measureTruePeakDbtp(split.first, split.second) <= 20.0 * kotlin.math.log10(0.8912509) + 0.1)
+            measureTruePeakDbtp(split.first, split.second, sampleRate) <= 20.0 * kotlin.math.log10(0.8912509) + 0.1)
         for (index in 0 until frames) {
             assertEquals("Block boundaries must not change left-channel PCM", whole.first[index], split.first[index], 1e-6f)
             assertEquals("Block boundaries must not change right-channel PCM", whole.second[index], split.second[index], 1e-6f)
         }
     }
 
-    private fun measureTruePeakDbtp(left: FloatArray, right: FloatArray): Double {
+    private fun measureTruePeakDbtp(left: FloatArray, right: FloatArray, sampleRate: Int): Double {
         val interleaved = FloatArray(left.size * 2)
         for (frame in left.indices) {
             interleaved[frame * 2] = left[frame]
             interleaved[frame * 2 + 1] = right[frame]
         }
-        return OversampledTruePeakMeter(2, 48_000).apply { process(interleaved) }.finishDbtp().toDouble()
+        return OversampledTruePeakMeter(2, sampleRate).apply { process(interleaved) }.finishDbtp().toDouble()
     }
 
     private fun runLimiter(
