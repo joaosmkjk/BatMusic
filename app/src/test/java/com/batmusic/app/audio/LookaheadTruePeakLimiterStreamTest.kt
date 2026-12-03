@@ -96,6 +96,82 @@ class LookaheadTruePeakLimiterStreamTest {
         }
     }
 
+    @Test
+    fun resetAfterEosMakesNextTrackMatchFreshLimiter() {
+        val sampleRate = 48_000
+        val frames = 4_096
+        val firstLeft = FloatArray(frames) { frame ->
+            (1.2 * sin(2.0 * PI * 8_000.0 * frame / sampleRate)).toFloat()
+        }
+        val firstRight = FloatArray(frames) { firstLeft[it] * 0.8f }
+        val secondLeft = FloatArray(frames) { frame ->
+            (0.22 * sin(2.0 * PI * 733.0 * frame / sampleRate + 0.31)).toFloat()
+        }
+        val secondRight = FloatArray(frames) { secondLeft[it] * 0.65f }
+
+        fun newLimiter() = LookaheadTruePeakLimiter(
+            sampleRate = sampleRate,
+            channels = 2,
+            ceiling = 0.8912509f,
+            marginDb = 0.5f,
+            lookaheadMs = 5f,
+            releaseMs = 120f
+        )
+
+        val reusedLimiter = newLimiter()
+        val firstOutput = runSingleBlock(reusedLimiter, firstLeft, firstRight)
+        assertEquals("First track EOS must drain all delayed frames", 0, reusedLimiter.pendingFrames)
+        assertEquals(frames, firstOutput.first.size)
+
+        reusedLimiter.reset()
+        val reusedOutput = runSingleBlock(reusedLimiter, secondLeft, secondRight)
+        val freshOutput = runSingleBlock(newLimiter(), secondLeft, secondRight)
+
+        assertEquals("Reset timeline must emit every frame", frames, reusedOutput.first.size)
+        assertEquals("Fresh limiter must emit every frame", frames, freshOutput.first.size)
+        for (frame in 0 until frames) {
+            assertEquals("Track reset must not leak prior left-channel state", freshOutput.first[frame], reusedOutput.first[frame], 1e-6f)
+            assertEquals("Track reset must not leak prior right-channel state", freshOutput.second[frame], reusedOutput.second[frame], 1e-6f)
+        }
+    }
+
+    private fun runSingleBlock(
+        limiter: LookaheadTruePeakLimiter,
+        left: FloatArray,
+        right: FloatArray
+    ): Pair<FloatArray, FloatArray> {
+        val outputLeft = FloatArray(left.size)
+        val outputRight = FloatArray(left.size)
+        val scratchInput = FloatArray(2)
+        val scratchOutput = FloatArray(2)
+        val raw = IntArray(2)
+        val outputRaw = IntArray(2)
+        val bypass = BooleanArray(1)
+        var written = 0
+
+        limiter.beginBlock()
+        for (frame in left.indices) {
+            scratchInput[0] = left[frame]
+            scratchInput[1] = right[frame]
+            if (limiter.processFrame(scratchInput, 0, raw, true, true, scratchOutput, outputRaw, 0, bypass, 0)) {
+                outputLeft[written] = scratchOutput[0]
+                outputRight[written] = scratchOutput[1]
+                written++
+            }
+        }
+        val drainSamples = FloatArray((limiter.latencyFrames + 2) * 2)
+        val drainRaw = IntArray(drainSamples.size)
+        val drainBypass = BooleanArray(limiter.latencyFrames + 2)
+        val drained = limiter.drain(drainSamples, drainRaw, drainBypass)
+        repeat(drained) { frame ->
+            outputLeft[written] = drainSamples[frame * 2]
+            outputRight[written] = drainSamples[frame * 2 + 1]
+            written++
+        }
+        assertEquals("EOS drain must clear pending frames", 0, limiter.pendingFrames)
+        return outputLeft.copyOf(written) to outputRight.copyOf(written)
+    }
+
     private fun measureTruePeakDbtp(left: FloatArray, right: FloatArray, sampleRate: Int): Double {
         val interleaved = FloatArray(left.size * 2)
         for (frame in left.indices) {
