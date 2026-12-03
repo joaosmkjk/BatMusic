@@ -35,6 +35,42 @@ class LookaheadTruePeakLimiterStreamTest {
     }
 
     @Test
+    fun linkedLimiterKeepsOversampledTransientBoundedAcrossSampleRates() {
+        for (sampleRate in intArrayOf(44_100, 48_000, 96_000)) {
+            val frames = 4_096
+            val left = FloatArray(frames) { frame ->
+                (1.25 * sin(2.0 * PI * (sampleRate * 0.25) * frame / sampleRate + PI / 4.0)).toFloat()
+            }
+            val right = FloatArray(frames) { left[it] * 0.65f }
+            val output = runLimiter(sampleRate, left, right, intArrayOf(1, 13, 127, 509, 1024))
+
+            assertTrue(
+                "Limiter must reduce gain for an over-ceiling transient at ${sampleRate} Hz",
+                output.third > 0f && output.third < 0.999999f
+            )
+            assertTrue(
+                "Sample peak must remain below the configured ceiling at ${sampleRate} Hz",
+                output.first.maxOf { abs(it) } <= 0.8912509f
+            )
+            assertTrue(
+                "Oversampled output true peak must remain bounded at ${sampleRate} Hz",
+                measureTruePeakDbtp(output.first, output.second) <=
+                    20.0 * kotlin.math.log10(0.8912509) + 0.1
+            )
+            for (index in 0 until frames) {
+                if (abs(output.first[index]) > 1e-5f) {
+                    assertEquals(
+                        "Linked channel gain must remain consistent at ${sampleRate} Hz",
+                        output.first[index] * 0.65f,
+                        output.second[index],
+                        2e-5f
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun outputIsIndependentOfInputBlockPartitionAndEosDrainEmitsTail() {
         val sampleRate = 48_000
         val frames = 5_000
