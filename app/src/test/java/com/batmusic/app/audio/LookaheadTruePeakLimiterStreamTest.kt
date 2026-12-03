@@ -54,7 +54,7 @@ class LookaheadTruePeakLimiterStreamTest {
             )
             assertTrue(
                 "Oversampled output true peak must remain bounded at ${sampleRate} Hz",
-                measureTruePeakDbtp(output.first, output.second) <=
+                measureTruePeakDbtp(output.first, output.second, sampleRate) <=
                     20.0 * kotlin.math.log10(0.8912509) + 0.1
             )
             for (index in 0 until frames) {
