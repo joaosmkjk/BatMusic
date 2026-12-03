@@ -204,7 +204,12 @@ class BatAudioProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         if (trackLoudnessResetPending) {
+            // MediaItem transitions must not carry detector/filter history into the next track.
+            // Apply at a block boundary on the audio thread without allocating.
             loudnessMeter?.reset()
+            compressorEnvelope = 0f
+            multibandDynamics?.reset()
+            compressorGainReductionDb = 0f
             trackLoudnessResetPending = false
         }
         val input = inputBuffer.order(ByteOrder.nativeOrder())
