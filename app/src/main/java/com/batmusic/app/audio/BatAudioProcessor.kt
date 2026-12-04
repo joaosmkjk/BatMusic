@@ -157,6 +157,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
         normalizationRequestedGainDb = 0f
         abMatchRequestedGainDb = 0f
         postGainAppliedDb = 0f
+        inputGainTargetDb = 0f
+        gainBudgetHeadroomDb = 0f
         truePeakLimiter?.reset()
         loudnessMeter?.reset()
         trackLoudnessResetPending = false
@@ -274,7 +276,11 @@ class BatAudioProcessor : BaseAudioProcessor() {
         input.position(input.limit())
 
         if (config.enabled) processEffects(samples, frameCount, config)
-        else compressorGainReductionDb = 0f
+        else {
+            compressorGainReductionDb = 0f
+            inputGainTargetDb = 0f
+            gainBudgetHeadroomDb = 0f
+        }
         multibandDynamics?.let { dynamics ->
             dynamics.thresholdDb = config.multibandThresholdDb
             dynamics.ratio = config.multibandRatio
