@@ -7,7 +7,7 @@ internal data class BatGainStagingPlan(val estimatedPositiveStackDb: Float, val 
 
 internal object BatGainStaging {
     private const val DEFAULT_UNKNOWN_TRACK_GAIN_BUDGET_DB = 7f
-    private const val MAX_ANALYZED_TRACK_EFFECT_GAIN_DB = 12f
+    private const val MAX_ANALYZED_TRACK_EFFECT_GAIN_DB = 12.5f
     private const val MIN_VALID_SOURCE_TRUE_PEAK_DBTP = -60f
     fun plan(settings: BatAudioSettings, peakFilterGainDb: Float = 0f): BatGainStagingPlan {
         if (!settings.enabled) return BatGainStagingPlan(0f, 0f, 0f)
