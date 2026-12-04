@@ -19,11 +19,13 @@ internal object BatGainStaging {
         val normalizationDb = if (settings.normalizationEnabled) {
             settings.normalizationGainDb.takeIf { it.isFinite() } ?: 0f
         } else 0f
+        val abMatchDb = settings.abMatchGainDb.takeIf { it.isFinite() } ?: 0f
+        val combinedPostGainDb = (normalizationDb + abMatchDb).coerceIn(-12f, 6f)
         // When offline analysis is available, allocate only the true-peak headroom
-        // left after normalization. Keep the historical 7 dB fallback for unknown
-        // sources rather than guessing their peak level.
+        // left after the exact combined post-gain used by the processor. Keep the
+        // historical 7 dB fallback for unknown sources rather than guessing peaks.
         val availableGainDb = if (settings.sourceTruePeakDbtp.isFinite()) {
-            (LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP - settings.sourceTruePeakDbtp - normalizationDb)
+            (LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP - settings.sourceTruePeakDbtp - combinedPostGainDb)
                 .coerceAtLeast(0f)
         } else {
             DEFAULT_UNKNOWN_TRACK_GAIN_BUDGET_DB
