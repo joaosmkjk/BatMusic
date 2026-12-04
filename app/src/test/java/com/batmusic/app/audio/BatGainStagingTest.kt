@@ -136,6 +136,23 @@ class BatGainStagingTest {
     }
 
     @Test
+    fun invalidOrNearSilentTrackPeakCannotUnlockUnboundedEffectGain() {
+        val plan = BatGainStaging.plan(
+            BatAudioSettings(
+                enabled = true,
+                preGainDb = 24f,
+                batBoost = 300,
+                compressorEnabled = true,
+                compressorMakeupDb = 24f,
+                sourceTruePeakDbtp = -120f
+            )
+        )
+        assertEquals(7f, plan.headroomDb.coerceAtMost(89f), 0.001f)
+        assertTrue(plan.inputGainDb.isFinite())
+        assertTrue(plan.headroomDb.isFinite())
+    }
+
+    @Test
     fun missingTrackPeakKeepsConservativeFallbackBudget() {
         val plan = BatGainStaging.plan(
             BatAudioSettings(enabled = true, batBoost = 300)
