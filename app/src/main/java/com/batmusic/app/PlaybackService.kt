@@ -81,6 +81,9 @@ internal object PlaybackEffects {
     const val SESSION_OUTPUT_RMS_DB = "audio_output_rms_db"
     const val SESSION_MOMENTARY_LUFS = "audio_momentary_lufs"
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
+    const val SESSION_INPUT_GAIN_TARGET_DB = "audio_input_gain_target_db"
+    const val SESSION_GAIN_BUDGET_HEADROOM_DB = "audio_gain_budget_headroom_db"
+    const val SESSION_POST_GAIN_APPLIED_DB = "audio_post_gain_applied_db"
     const val EXTRA_LIMITER_RELEASE = "limiter_release_ms"
     const val SESSION_VISUALIZER_MODE = "audio_visualizer_mode"
     const val SESSION_WAVEFORM = "audio_visualizer_waveform"
@@ -455,6 +458,9 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, meter.outputRmsDb)
         putFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, meter.momentaryLufs)
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
+        putFloat(PlaybackEffects.SESSION_INPUT_GAIN_TARGET_DB, meter.inputGainTargetDb)
+        putFloat(PlaybackEffects.SESSION_GAIN_BUDGET_HEADROOM_DB, meter.gainBudgetHeadroomDb)
+        putFloat(PlaybackEffects.SESSION_POST_GAIN_APPLIED_DB, meter.postGainAppliedDb)
         putString(PlaybackEffects.SESSION_VISUALIZER_MODE, audioEngine.visualizerMode)
         if (player.isPlaying && audioEngine.visualizerMode != "OFF") {
             val visualizer = audioEngine.visualizerFrame()
