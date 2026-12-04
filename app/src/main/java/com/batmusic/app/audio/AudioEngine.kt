@@ -1,6 +1,21 @@
 package com.batmusic.app.audio
 
 import androidx.media3.common.util.UnstableApi
+import kotlin.math.log10
+
+data class BatAudioTelemetry(
+    val requestedGainDb: Float = 0f,
+    val appliedGainDb: Float = 0f,
+    val lowBandInputDbfs: Float = -120f,
+    val lowBandOutputDbfs: Float = -120f,
+    val lowBandGainDb: Float = 0f,
+    val midBandInputDbfs: Float = -120f,
+    val midBandOutputDbfs: Float = -120f,
+    val midBandGainDb: Float = 0f,
+    val highBandInputDbfs: Float = -120f,
+    val highBandOutputDbfs: Float = -120f,
+    val highBandGainDb: Float = 0f
+)
 
 data class AudioEngineMeter(
     val peak: Float,
@@ -12,7 +27,8 @@ data class AudioEngineMeter(
     val preLimiterRmsDb: Float,
     val outputRmsDb: Float,
     val momentaryLufs: Float,
-    val integratedLufs: Float
+    val integratedLufs: Float,
+    val telemetry: BatAudioTelemetry = BatAudioTelemetry()
 )
 data class AudioVisualizerFrame(val waveform: FloatArray, val spectrum: FloatArray)
 
@@ -41,8 +57,28 @@ class AudioEngine {
         processor.outputPeak, processor.limiterActive, processor.clippingBlocks,
         processor.limiterGainReductionDb, processor.compressorGainReductionDb,
         processor.preLimiterPeak, processor.preLimiterRmsDb, processor.outputRmsDb,
-        processor.momentaryLufs, processor.integratedLufs
+        processor.momentaryLufs, processor.integratedLufs,
+        BatAudioTelemetry(
+            requestedGainDb = processor.requestedGainDb,
+            appliedGainDb = processor.appliedGainDb,
+            lowBandInputDbfs = energyDbfs(processor.lowBandInputEnergy),
+            lowBandOutputDbfs = energyDbfs(processor.lowBandOutputEnergy),
+            lowBandGainDb = energyGainDb(processor.lowBandInputEnergy, processor.lowBandOutputEnergy),
+            midBandInputDbfs = energyDbfs(processor.midBandInputEnergy),
+            midBandOutputDbfs = energyDbfs(processor.midBandOutputEnergy),
+            midBandGainDb = energyGainDb(processor.midBandInputEnergy, processor.midBandOutputEnergy),
+            highBandInputDbfs = energyDbfs(processor.highBandInputEnergy),
+            highBandOutputDbfs = energyDbfs(processor.highBandOutputEnergy),
+            highBandGainDb = energyGainDb(processor.highBandInputEnergy, processor.highBandOutputEnergy)
+        )
     )
+    private fun energyDbfs(energy: Float): Float =
+        if (!energy.isFinite() || energy <= 1e-12f) -120f else (10.0 * log10(energy.toDouble())).toFloat()
+
+    private fun energyGainDb(input: Float, output: Float): Float =
+        if (!input.isFinite() || input <= 1e-12f || !output.isFinite()) 0f
+        else (10.0 * log10((output / input).coerceAtLeast(1e-12f).toDouble())).toFloat().coerceIn(-60f, 24f)
+
     fun visualizerFrame(): AudioVisualizerFrame {
         processor.copyVisualizerSamples(visualizerSamples)
         val waveform = FloatArray(128) { i -> visualizerSamples[i * 32] }

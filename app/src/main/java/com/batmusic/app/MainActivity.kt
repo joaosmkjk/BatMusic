@@ -40,6 +40,7 @@ import com.batmusic.app.data.LocalPlaylist
 import com.batmusic.app.data.PlaylistRepository
 import com.batmusic.app.data.CustomArtworkRepository
 import com.batmusic.app.audio.AudioPresetRepository
+import com.batmusic.app.audio.BatAudioTelemetry
 import com.batmusic.app.audio.BatAudioSettingsMigration
 import com.batmusic.app.audio.SavedAudioPreset
 import com.batmusic.app.ui.screens.BatMusicApp
@@ -129,6 +130,7 @@ class MainActivity : ComponentActivity() {
     private var outputRmsDb by mutableFloatStateOf(-120f)
     private var momentaryLufs by mutableFloatStateOf(-120f)
     private var integratedLufs by mutableFloatStateOf(-120f)
+    private var audioTelemetry by mutableStateOf(BatAudioTelemetry())
     private var activeTheme by mutableStateOf(BatTheme.default)
     private var themeProfiles by mutableStateOf(mapOf(BatTheme.default.name to BatTheme.default))
     private var screenThemeAssignments by mutableStateOf(emptyMap<String, String>())
@@ -307,6 +309,7 @@ class MainActivity : ComponentActivity() {
                 outputRmsDb = outputRmsDb,
                 momentaryLufs = momentaryLufs,
                 integratedLufs = integratedLufs,
+                audioTelemetry = audioTelemetry,
                 activeTheme = activeTheme,
                 themeProfiles = themeProfiles,
                 screenThemeAssignments = screenThemeAssignments,
@@ -769,6 +772,19 @@ class MainActivity : ComponentActivity() {
         outputRmsDb = extras.getFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, -120f).coerceIn(-120f, 24f)
         momentaryLufs = extras.getFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, -120f).coerceIn(-120f, 12f)
         integratedLufs = extras.getFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, -120f).coerceIn(-120f, 12f)
+        audioTelemetry = BatAudioTelemetry(
+            requestedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, 0f).coerceIn(-60f, 60f),
+            appliedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, 0f).coerceIn(-60f, 60f),
+            lowBandInputDbfs = extras.getFloat(PlaybackEffects.SESSION_LOW_BAND_INPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            lowBandOutputDbfs = extras.getFloat(PlaybackEffects.SESSION_LOW_BAND_OUTPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            lowBandGainDb = extras.getFloat(PlaybackEffects.SESSION_LOW_BAND_GAIN_DB, 0f).coerceIn(-60f, 24f),
+            midBandInputDbfs = extras.getFloat(PlaybackEffects.SESSION_MID_BAND_INPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            midBandOutputDbfs = extras.getFloat(PlaybackEffects.SESSION_MID_BAND_OUTPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            midBandGainDb = extras.getFloat(PlaybackEffects.SESSION_MID_BAND_GAIN_DB, 0f).coerceIn(-60f, 24f),
+            highBandInputDbfs = extras.getFloat(PlaybackEffects.SESSION_HIGH_BAND_INPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            highBandOutputDbfs = extras.getFloat(PlaybackEffects.SESSION_HIGH_BAND_OUTPUT_DBFS, -120f).coerceIn(-120f, 24f),
+            highBandGainDb = extras.getFloat(PlaybackEffects.SESSION_HIGH_BAND_GAIN_DB, 0f).coerceIn(-60f, 24f)
+        )
         extras.getFloatArray(PlaybackEffects.SESSION_WAVEFORM)?.let { visualizerWaveform = it }
         extras.getFloatArray(PlaybackEffects.SESSION_SPECTRUM)?.let { visualizerSpectrum = it }
     }

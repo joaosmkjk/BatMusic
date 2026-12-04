@@ -47,6 +47,19 @@ internal class MultibandDynamics(
     private val midBand = FloatArray(channels)
     private val highBand = FloatArray(channels)
 
+    @Volatile var blockLowInputEnergy: Float = 0f
+        private set
+    @Volatile var blockLowOutputEnergy: Float = 0f
+        private set
+    @Volatile var blockMidInputEnergy: Float = 0f
+        private set
+    @Volatile var blockMidOutputEnergy: Float = 0f
+        private set
+    @Volatile var blockHighInputEnergy: Float = 0f
+        private set
+    @Volatile var blockHighOutputEnergy: Float = 0f
+        private set
+
     init { updateTimeConstants() }
 
     fun updateTimeConstants() {
@@ -64,10 +77,26 @@ internal class MultibandDynamics(
         lowState.fill(0f)
         midState.fill(0f)
         envelopes.fill(0f)
+        blockLowInputEnergy = 0f
+        blockLowOutputEnergy = 0f
+        blockMidInputEnergy = 0f
+        blockMidOutputEnergy = 0f
+        blockHighInputEnergy = 0f
+        blockHighOutputEnergy = 0f
     }
 
-    fun process(interleaved: FloatArray, frameCount: Int) {
+    /**
+     * Splits and measures every block. When applyDynamics is false this is a
+     * transparent telemetry pass: no detector gain is applied to the signal.
+     */
+    fun process(interleaved: FloatArray, frameCount: Int, applyDynamics: Boolean = true) {
         require(frameCount >= 0 && frameCount * channels <= interleaved.size)
+        var lowInputEnergy = 0.0
+        var lowOutputEnergy = 0.0
+        var midInputEnergy = 0.0
+        var midOutputEnergy = 0.0
+        var highInputEnergy = 0.0
+        var highOutputEnergy = 0.0
         val threshold = thresholdDb.takeIf { it.isFinite() }?.coerceIn(-48f, 0f) ?: -18f
         val compressionRatio = ratio.takeIf { it.isFinite() }?.coerceIn(1f, 12f) ?: 2f
         val safeMakeupDb = makeupDb.takeIf { it.isFinite() }?.coerceIn(-12f, 6f) ?: 0f
@@ -95,15 +124,35 @@ internal class MultibandDynamics(
                 peakHigh = max(peakHigh, abs(high))
             }
 
-            val gainLow = gainForBand(0, peakLow, threshold, compressionRatio, makeup)
-            val gainMid = gainForBand(1, peakMid, threshold, compressionRatio, makeup)
-            val gainHigh = gainForBand(2, peakHigh, threshold, compressionRatio, makeup)
+            val gainLow = if (applyDynamics) gainForBand(0, peakLow, threshold, compressionRatio, makeup) else 1f
+            val gainMid = if (applyDynamics) gainForBand(1, peakMid, threshold, compressionRatio, makeup) else 1f
+            val gainHigh = if (applyDynamics) gainForBand(2, peakHigh, threshold, compressionRatio, makeup) else 1f
             for (channel in 0 until channels) {
-                val output = lowBand[channel] * gainLow +
-                    midBand[channel] * gainMid + highBand[channel] * gainHigh
-                interleaved[offset + channel] = if (output.isFinite()) output else 0f
+                val lowIn = lowBand[channel]
+                val midIn = midBand[channel]
+                val highIn = highBand[channel]
+                val lowOut = lowIn * gainLow
+                val midOut = midIn * gainMid
+                val highOut = highIn * gainHigh
+                lowInputEnergy += lowIn.toDouble() * lowIn
+                lowOutputEnergy += lowOut.toDouble() * lowOut
+                midInputEnergy += midIn.toDouble() * midIn
+                midOutputEnergy += midOut.toDouble() * midOut
+                highInputEnergy += highIn.toDouble() * highIn
+                highOutputEnergy += highOut.toDouble() * highOut
+                if (applyDynamics) {
+                    val output = lowOut + midOut + highOut
+                    interleaved[offset + channel] = if (output.isFinite()) output else 0f
+                }
             }
         }
+        val sampleCount = (frameCount * channels).coerceAtLeast(1).toDouble()
+        blockLowInputEnergy = (lowInputEnergy / sampleCount).toFloat()
+        blockLowOutputEnergy = (lowOutputEnergy / sampleCount).toFloat()
+        blockMidInputEnergy = (midInputEnergy / sampleCount).toFloat()
+        blockMidOutputEnergy = (midOutputEnergy / sampleCount).toFloat()
+        blockHighInputEnergy = (highInputEnergy / sampleCount).toFloat()
+        blockHighOutputEnergy = (highOutputEnergy / sampleCount).toFloat()
     }
 
     private fun gainForBand(

@@ -71,6 +71,16 @@ class BatAudioProcessor : BaseAudioProcessor() {
         private set
     @Volatile var outputRmsDb: Float = -120f
         private set
+    @Volatile var requestedGainDb: Float = 0f
+        private set
+    @Volatile var appliedGainDb: Float = 0f
+        private set
+    val lowBandInputEnergy: Float get() = multibandDynamics?.blockLowInputEnergy ?: 0f
+    val lowBandOutputEnergy: Float get() = multibandDynamics?.blockLowOutputEnergy ?: 0f
+    val midBandInputEnergy: Float get() = multibandDynamics?.blockMidInputEnergy ?: 0f
+    val midBandOutputEnergy: Float get() = multibandDynamics?.blockMidOutputEnergy ?: 0f
+    val highBandInputEnergy: Float get() = multibandDynamics?.blockHighInputEnergy ?: 0f
+    val highBandOutputEnergy: Float get() = multibandDynamics?.blockHighOutputEnergy ?: 0f
     val momentaryLufs: Float get() = loudnessMeter?.momentaryLufs ?: LoudnessMeter.SILENCE_LUFS
     val integratedLufs: Float get() = loudnessMeter?.integratedLufs ?: LoudnessMeter.SILENCE_LUFS
 
@@ -137,6 +147,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
         preLimiterPeak = 0f
         preLimiterRmsDb = -120f
         outputRmsDb = -120f
+        requestedGainDb = 0f
+        appliedGainDb = 0f
         truePeakLimiter?.reset()
         loudnessMeter?.reset()
         trackLoudnessResetPending = false
@@ -249,14 +261,19 @@ class BatAudioProcessor : BaseAudioProcessor() {
         input.position(input.limit())
 
         if (config.enabled) processEffects(samples, frameCount, config)
-        else compressorGainReductionDb = 0f
+        else {
+            compressorGainReductionDb = 0f
+            requestedGainDb = 0f
+            appliedGainDb = 0f
+        }
         multibandDynamics?.let { dynamics ->
             dynamics.thresholdDb = config.multibandThresholdDb
             dynamics.ratio = config.multibandRatio
             val shouldProcessMultiband = config.multibandEnabled && config.enabled
             if (shouldProcessMultiband && !multibandWasEnabled) dynamics.reset()
             multibandWasEnabled = shouldProcessMultiband
-            if (shouldProcessMultiband) dynamics.process(samples, frameCount)
+            // Keep BAT ANALYZER band energies available even with dynamics bypassed.
+            dynamics.process(samples, frameCount, applyDynamics = shouldProcessMultiband)
         }
 
         // Apply only bounded, analysis-derived post gain before the safety limiter.
@@ -336,10 +353,12 @@ class BatAudioProcessor : BaseAudioProcessor() {
         val threshold = 10f.pow(thresholdDb / 20f)
         val ratio = config.compressorRatio.takeIf { it.isFinite() }?.coerceIn(1f, 12f) ?: 3f
         var maximumReductionDb = 0f
+        var inputGainSum = 0.0
 
         for (frame in 0 until frameCount) {
             val offset = frame * channels
             val frameInputGain = inputGainRamp.next()
+            inputGainSum += frameInputGain.toDouble()
             var framePeak = 0f
             for (channel in 0 until channels) {
                 val sampleIndex = offset + channel
@@ -378,6 +397,11 @@ class BatAudioProcessor : BaseAudioProcessor() {
             }
         }
         compressorGainReductionDb = maximumReductionDb
+        val safePreGainDb = config.preGainDb.takeIf { it.isFinite() }?.coerceIn(0f, 24f) ?: 0f
+        val boostDb = amount * 6.0206f
+        requestedGainDb = safePreGainDb + boostDb + extraMakeupDb
+        val averageInputGain = if (frameCount > 0) (inputGainSum / frameCount).toFloat() else inputGainRamp.currentGain
+        appliedGainDb = 20f * log10(averageInputGain.coerceAtLeast(1e-6f)) + boostDb + extraMakeupDb
     }
 
     private fun ensureOutputCapacity(sampleCount: Int) {

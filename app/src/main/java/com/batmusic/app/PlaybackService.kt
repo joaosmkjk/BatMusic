@@ -81,6 +81,17 @@ internal object PlaybackEffects {
     const val SESSION_OUTPUT_RMS_DB = "audio_output_rms_db"
     const val SESSION_MOMENTARY_LUFS = "audio_momentary_lufs"
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
+    const val SESSION_GAIN_REQUESTED_DB = "audio_gain_requested_db"
+    const val SESSION_GAIN_APPLIED_DB = "audio_gain_applied_db"
+    const val SESSION_LOW_BAND_INPUT_DBFS = "audio_low_band_input_dbfs"
+    const val SESSION_LOW_BAND_OUTPUT_DBFS = "audio_low_band_output_dbfs"
+    const val SESSION_LOW_BAND_GAIN_DB = "audio_low_band_gain_db"
+    const val SESSION_MID_BAND_INPUT_DBFS = "audio_mid_band_input_dbfs"
+    const val SESSION_MID_BAND_OUTPUT_DBFS = "audio_mid_band_output_dbfs"
+    const val SESSION_MID_BAND_GAIN_DB = "audio_mid_band_gain_db"
+    const val SESSION_HIGH_BAND_INPUT_DBFS = "audio_high_band_input_dbfs"
+    const val SESSION_HIGH_BAND_OUTPUT_DBFS = "audio_high_band_output_dbfs"
+    const val SESSION_HIGH_BAND_GAIN_DB = "audio_high_band_gain_db"
     const val EXTRA_LIMITER_RELEASE = "limiter_release_ms"
     const val SESSION_VISUALIZER_MODE = "audio_visualizer_mode"
     const val SESSION_WAVEFORM = "audio_visualizer_waveform"
@@ -451,6 +462,17 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, meter.outputRmsDb)
         putFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, meter.momentaryLufs)
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
+        putFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, meter.telemetry.requestedGainDb)
+        putFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, meter.telemetry.appliedGainDb)
+        putFloat(PlaybackEffects.SESSION_LOW_BAND_INPUT_DBFS, meter.telemetry.lowBandInputDbfs)
+        putFloat(PlaybackEffects.SESSION_LOW_BAND_OUTPUT_DBFS, meter.telemetry.lowBandOutputDbfs)
+        putFloat(PlaybackEffects.SESSION_LOW_BAND_GAIN_DB, meter.telemetry.lowBandGainDb)
+        putFloat(PlaybackEffects.SESSION_MID_BAND_INPUT_DBFS, meter.telemetry.midBandInputDbfs)
+        putFloat(PlaybackEffects.SESSION_MID_BAND_OUTPUT_DBFS, meter.telemetry.midBandOutputDbfs)
+        putFloat(PlaybackEffects.SESSION_MID_BAND_GAIN_DB, meter.telemetry.midBandGainDb)
+        putFloat(PlaybackEffects.SESSION_HIGH_BAND_INPUT_DBFS, meter.telemetry.highBandInputDbfs)
+        putFloat(PlaybackEffects.SESSION_HIGH_BAND_OUTPUT_DBFS, meter.telemetry.highBandOutputDbfs)
+        putFloat(PlaybackEffects.SESSION_HIGH_BAND_GAIN_DB, meter.telemetry.highBandGainDb)
         putString(PlaybackEffects.SESSION_VISUALIZER_MODE, audioEngine.visualizerMode)
         if (player.isPlaying && audioEngine.visualizerMode != "OFF") {
             val visualizer = audioEngine.visualizerFrame()

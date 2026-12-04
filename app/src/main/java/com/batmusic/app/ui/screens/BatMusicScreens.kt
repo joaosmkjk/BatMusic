@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.batmusic.app.data.Song
+import com.batmusic.app.audio.BatAudioTelemetry
 import com.batmusic.app.data.LocalPlaylist
 import com.batmusic.app.ui.components.Artwork
 import com.batmusic.app.theme.BatTheme
@@ -89,7 +90,7 @@ fun BatMusicApp(
     outputPeak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
     preLimiterPeak: Float, preLimiterRmsDb: Float, outputRmsDb: Float,
-    momentaryLufs: Float, integratedLufs: Float,
+    momentaryLufs: Float, integratedLufs: Float, audioTelemetry: BatAudioTelemetry,
     visualizerMode: String, visualizerWaveform: FloatArray, visualizerSpectrum: FloatArray, visualizerIntensity: Float,
     activeTheme: BatTheme, themeProfiles: Map<String, BatTheme>, screenThemeAssignments: Map<String, String>,
     onSearchChange: (String) -> Unit,
@@ -250,6 +251,7 @@ fun BatMusicApp(
                     limiterGainReductionDb = limiterGainReductionDb, compressorGainReductionDb = compressorGainReductionDb,
                     preLimiterPeak = preLimiterPeak, preLimiterRmsDb = preLimiterRmsDb, outputRmsDb = outputRmsDb,
                     momentaryLufs = momentaryLufs, integratedLufs = integratedLufs,
+                    telemetry = audioTelemetry,
                     limiterRelease = limiterRelease,
                     onCompressorEnabled = onCompressorEnabledChange, onMultibandEnabled = onMultibandEnabledChange,
                     onThreshold = onCompressorThresholdChange,
@@ -599,7 +601,7 @@ private fun BatAudioScreen(
     limiterRelease: Float, peak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
     preLimiterPeak: Float, preLimiterRmsDb: Float, outputRmsDb: Float,
-    momentaryLufs: Float, integratedLufs: Float,
+    momentaryLufs: Float, integratedLufs: Float, telemetry: BatAudioTelemetry,
     onCompressorEnabled: (Boolean) -> Unit, onMultibandEnabled: (Boolean) -> Unit,
     onThreshold: (Float) -> Unit, onRatio: (Float) -> Unit,
     onAttack: (Float) -> Unit, onRelease: (Float) -> Unit, onMakeup: (Float) -> Unit,
@@ -731,6 +733,11 @@ private fun BatAudioScreen(
                     Text("RMS pré-limiter ${"%.1f".format(preLimiterRmsDb)} dBFS  •  RMS saída ${"%.1f".format(outputRmsDb)} dBFS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("Loudness momentâneo ${"%.1f".format(momentaryLufs)} LUFS  •  integrado ${"%.1f".format(integratedLufs)} LUFS", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text("Pico de amostra pré-limiter ${(preLimiterPeak * 100f).roundToInt()}%  •  ${if (limiterActive) "Limiter atuando" else "Limiter em repouso"}  •  blocos limitados: $clippingBlocks", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 6.dp))
+                    Text("Ganho pedido ${"%.1f".format(telemetry.requestedGainDb)} dB  •  ganho aplicado ${"%.1f".format(telemetry.appliedGainDb)} dB", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("GR por banda • Graves <250 Hz: ${"%.1f".format(telemetry.lowBandGainDb)} dB (${"%.1f".format(telemetry.lowBandInputDbfs)} → ${"%.1f".format(telemetry.lowBandOutputDbfs)} dBFS)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Médios 250 Hz–4 kHz: ${"%.1f".format(telemetry.midBandGainDb)} dB (${"%.1f".format(telemetry.midBandInputDbfs)} → ${"%.1f".format(telemetry.midBandOutputDbfs)} dBFS)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Agudos >4 kHz: ${"%.1f".format(telemetry.highBandGainDb)} dB (${"%.1f".format(telemetry.highBandInputDbfs)} → ${"%.1f".format(telemetry.highBandOutputDbfs)} dBFS)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
             item {
