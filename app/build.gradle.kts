@@ -46,3 +46,11 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+
+// Keep deterministic DSP measurement summaries visible in CI logs.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        showStandardStreams = true
+    }
+}
