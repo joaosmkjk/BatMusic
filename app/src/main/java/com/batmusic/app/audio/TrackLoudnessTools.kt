@@ -68,16 +68,25 @@ object LoudnessNormalizer {
     const val DEFAULT_TARGET_LUFS = -16f
     const val TRUE_PEAK_CEILING_DBTP = -1.5f
     const val MAX_POSITIVE_GAIN_DB = 3f
+    const val ADVANCED_MAX_POSITIVE_GAIN_DB = 6f
     const val MAX_CUT_DB = -12f
 
-    fun plan(integratedLufs: Float, truePeakDbtp: Float,
-             targetLufs: Float = DEFAULT_TARGET_LUFS): LoudnessGainPlan? {
-        if (!integratedLufs.isFinite() || !truePeakDbtp.isFinite() || !targetLufs.isFinite()) return null
-        if (integratedLufs <= LoudnessMeter.ABSOLUTE_GATE_LUFS.toFloat()) return null
+    fun plan(
+        integratedLufs: Float,
+        truePeakDbtp: Float,
+        targetLufs: Float = DEFAULT_TARGET_LUFS,
+        maxPositiveGainDb: Float = MAX_POSITIVE_GAIN_DB,
+        maxCutDb: Float = MAX_CUT_DB,
+        truePeakCeilingDbtp: Float = TRUE_PEAK_CEILING_DBTP
+    ): LoudnessGainPlan? {
+        if (!integratedLufs.isFinite() || !truePeakDbtp.isFinite() || !targetLufs.isFinite() ||
+            !maxPositiveGainDb.isFinite() || !maxCutDb.isFinite() || !truePeakCeilingDbtp.isFinite()) return null
+        if (integratedLufs <= LoudnessMeter.ABSOLUTE_GATE_LUFS.toFloat() ||
+            maxPositiveGainDb < 0f || maxCutDb > 0f || maxCutDb > maxPositiveGainDb) return null
         val requested = targetLufs - integratedLufs
-        val peakAllowance = TRUE_PEAK_CEILING_DBTP - truePeakDbtp
-        if (peakAllowance < MAX_CUT_DB) return null
-        val applied = requested.coerceIn(MAX_CUT_DB, MAX_POSITIVE_GAIN_DB).coerceAtMost(peakAllowance)
+        val peakAllowance = truePeakCeilingDbtp - truePeakDbtp
+        if (peakAllowance < maxCutDb) return null
+        val applied = requested.coerceIn(maxCutDb, maxPositiveGainDb).coerceAtMost(peakAllowance)
         return LoudnessGainPlan(requested, applied, integratedLufs + applied, truePeakDbtp + applied)
     }
 }

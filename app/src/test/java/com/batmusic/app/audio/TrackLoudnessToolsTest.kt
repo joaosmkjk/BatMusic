@@ -32,6 +32,36 @@ class TrackLoudnessToolsTest {
     }
 
     @Test
+    fun advancedNormalizationCanRequestSixDbButStillHonorsTruePeakCeiling() {
+        val plan = LoudnessNormalizer.plan(
+            integratedLufs = -35f,
+            truePeakDbtp = -12f,
+            targetLufs = -16f,
+            maxPositiveGainDb = LoudnessNormalizer.ADVANCED_MAX_POSITIVE_GAIN_DB,
+            maxCutDb = LoudnessNormalizer.MAX_CUT_DB,
+            truePeakCeilingDbtp = LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP
+        )
+        assertNotNull(plan)
+        assertEquals(6f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(-6f, plan.predictedTruePeakDbtp, 0.001f)
+    }
+
+    @Test
+    fun advancedNormalizationCutsOnlyWithinConfiguredMinusTwelveDbBound() {
+        val plan = LoudnessNormalizer.plan(
+            integratedLufs = -4f,
+            truePeakDbtp = -1f,
+            targetLufs = -16f,
+            maxPositiveGainDb = 6f,
+            maxCutDb = -12f,
+            truePeakCeilingDbtp = -1.5f
+        )
+        assertNotNull(plan)
+        assertEquals(-12f, plan!!.appliedGainDb, 0.001f)
+        assertEquals(-13f, plan.predictedTruePeakDbtp, 0.001f)
+    }
+
+    @Test
     fun silenceDoesNotReceiveNormalizationPlan() {
         assertNull(LoudnessNormalizer.plan(-120f, -120f))
     }

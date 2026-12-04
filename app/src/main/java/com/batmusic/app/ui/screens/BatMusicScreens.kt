@@ -85,6 +85,7 @@ fun BatMusicApp(
     equalizerEnabled: Boolean, bassBoostEnabled: Boolean, bassBoostStrength: Int,
     equalizerGains: List<Int>, equalizerSupported: Boolean, bassBoostSupported: Boolean,
     effectStatus: String, preampDb: Float,
+    advancedGainStagingEnabled: Boolean, onAdvancedGainStagingChange: (Boolean) -> Unit,
     compressorEnabled: Boolean, multibandEnabled: Boolean, compressorThreshold: Float, compressorRatio: Float,
     compressorAttack: Float, compressorRelease: Float, compressorMakeup: Float, limiterRelease: Float,
     outputPeak: Float, limiterActive: Boolean, clippingBlocks: Long,
@@ -244,6 +245,8 @@ fun BatMusicApp(
                     onEqEnabled = onEqualizerEnabledChange, onGain = onEqualizerGainChange,
                     onBassEnabled = onBassBoostEnabledChange, onBassStrength = onBassBoostStrengthChange,
                     onPreGain = onPreampChange,
+                    adaptiveGainStagingEnabled = advancedGainStagingEnabled,
+                    onAdaptiveGainStagingEnabled = onAdvancedGainStagingChange,
                     compressorEnabled = compressorEnabled, multibandEnabled = multibandEnabled,
                     threshold = compressorThreshold, ratio = compressorRatio,
                     attack = compressorAttack, release = compressorRelease, makeup = compressorMakeup,
@@ -597,6 +600,7 @@ private fun BatAudioScreen(
     onBoost: (Int) -> Unit, onPreset: (String) -> Unit, onEqEnabled: (Boolean) -> Unit,
     onGain: (Int, Int) -> Unit, onBassEnabled: (Boolean) -> Unit,
     onBassStrength: (Int) -> Unit, onPreGain: (Float) -> Unit,
+    adaptiveGainStagingEnabled: Boolean, onAdaptiveGainStagingEnabled: (Boolean) -> Unit,
     compressorEnabled: Boolean, multibandEnabled: Boolean, threshold: Float, ratio: Float, attack: Float, release: Float, makeup: Float,
     limiterRelease: Float, peak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
@@ -687,6 +691,22 @@ private fun BatAudioScreen(
                     Text("Pré-ganho PCM • headroom e limiter ativos", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     FloatSliderRow("Nível", preGainDb, " dB", 0f..24f, 47, enabled, onPreGain)
                     Text("Até +24 dB de ganho interno; o volume acústico depende da fonte e do sistema.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+            item {
+                PanelCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("GAIN STAGING ADAPTATIVO", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("A/B • orçamento por EQ combinada, true peak da faixa e ganhos posteriores", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = adaptiveGainStagingEnabled,
+                            onCheckedChange = onAdaptiveGainStagingEnabled,
+                            enabled = true
+                        )
+                    }
+                    Text("Desligado por padrão. Ao ativar, recalcula o headroom e permite até +6 dB de normalização, respeitando o teto de −1,5 dBTP.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
             item {

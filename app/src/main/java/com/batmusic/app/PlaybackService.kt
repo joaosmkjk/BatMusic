@@ -67,6 +67,7 @@ internal object PlaybackEffects {
     const val EXTRA_COMPRESSOR_MAKEUP = "compressor_makeup_db"
     const val EXTRA_VISUALIZER_MODE = "visualizer_mode"
     const val EXTRA_AUDIO_AB_ORIGINAL = "audio_ab_original"
+    const val EXTRA_ADVANCED_GAIN_STAGING = "advanced_gain_staging"
 
     const val SESSION_EQ_SUPPORTED = "audio_eq_supported"
     const val SESSION_BASS_SUPPORTED = "audio_bass_supported"
@@ -81,6 +82,7 @@ internal object PlaybackEffects {
     const val SESSION_OUTPUT_RMS_DB = "audio_output_rms_db"
     const val SESSION_MOMENTARY_LUFS = "audio_momentary_lufs"
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
+    const val SESSION_ADVANCED_GAIN_STAGING = "audio_advanced_gain_staging"
     const val SESSION_GAIN_REQUESTED_DB = "audio_gain_requested_db"
     const val SESSION_GAIN_APPLIED_DB = "audio_gain_applied_db"
     const val SESSION_LOW_BAND_INPUT_DBFS = "audio_low_band_input_dbfs"
@@ -128,6 +130,8 @@ class PlaybackService : MediaSessionService() {
     private val normalizationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var normalizationJob: Job? = null
     @Volatile private var normalizationGainDb = 0f
+    private var normalizationTruePeakDbtp: Float? = null
+    private var advancedGainStagingEnabled = false
     private lateinit var queueStore: PlaybackQueueStore
     private val playbackQueue = PlaybackQueue()
     private var activeQueueContextType = "LIBRARY"
@@ -250,6 +254,10 @@ class PlaybackService : MediaSessionService() {
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
             }
 
+            val previousAdvancedGainStaging = advancedGainStagingEnabled
+            advancedGainStagingEnabled = args.getBoolean(
+                PlaybackEffects.EXTRA_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled
+            )
             equalizerEnabled = args.getBoolean(PlaybackEffects.EXTRA_EQ_ENABLED, equalizerEnabled)
             bassBoostEnabled = args.getBoolean(PlaybackEffects.EXTRA_BASS_ENABLED, bassBoostEnabled)
             bassStrength = args.getInt(PlaybackEffects.EXTRA_BASS_STRENGTH, bassStrength).coerceIn(0, 1000)
@@ -272,8 +280,13 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             saveEffectSettings()
-            applyEffects()
-            publishEffectStatus()
+            if (previousAdvancedGainStaging != advancedGainStagingEnabled) {
+                scheduleTrackNormalization(player.currentMediaItem)
+                publishEffectStatus()
+            } else {
+                applyEffects()
+                publishEffectStatus()
+            }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
@@ -392,7 +405,15 @@ class PlaybackService : MediaSessionService() {
             limiterReleaseMs = limiterReleaseMs,
             multibandEnabled = multibandEnabled,
             normalizationEnabled = true,
-            normalizationGainDb = normalizationGainDb
+            normalizationGainDb = normalizationGainDb,
+            advancedGainStagingEnabled = advancedGainStagingEnabled,
+            normalizationTargetLufs = -16f,
+            normalizationMaxPositiveGainDb = LoudnessNormalizer.ADVANCED_MAX_POSITIVE_GAIN_DB,
+            normalizationMaxCutDb = LoudnessNormalizer.MAX_CUT_DB,
+            normalizationTruePeakCeilingDbtp = LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP,
+            transientMarginDb = 0.5f,
+            uncertaintyMarginDb = 0.5f,
+            trackTruePeakDbtp = normalizationTruePeakDbtp
         ))
     }
 
@@ -405,6 +426,7 @@ class PlaybackService : MediaSessionService() {
     private fun scheduleTrackNormalization(mediaItem: androidx.media3.common.MediaItem?) {
         normalizationJob?.cancel()
         normalizationGainDb = 0f
+        normalizationTruePeakDbtp = null
         applyEffects()
         val uri = mediaItem?.localConfiguration?.uri ?: return
         val durationMs = player.duration.coerceAtLeast(0L)
@@ -428,7 +450,20 @@ class PlaybackService : MediaSessionService() {
                 }
                 val record = AndroidTrackLoudnessAnalyzer(applicationContext)
                     .analyze(uri, fingerprint, durationMs)
-                LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)?.appliedGainDb ?: 0f
+                normalizationTruePeakDbtp = record.truePeakDbtp
+                val plan = if (advancedGainStagingEnabled) {
+                    LoudnessNormalizer.plan(
+                        record.integratedLufs,
+                        record.truePeakDbtp,
+                        targetLufs = -16f,
+                        maxPositiveGainDb = LoudnessNormalizer.ADVANCED_MAX_POSITIVE_GAIN_DB,
+                        maxCutDb = LoudnessNormalizer.MAX_CUT_DB,
+                        truePeakCeilingDbtp = LoudnessNormalizer.TRUE_PEAK_CEILING_DBTP
+                    )
+                } else {
+                    LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)
+                }
+                plan?.appliedGainDb ?: 0f
             } catch (cancelled: CancellationException) {
                 // Track changes and service shutdown must stop analysis immediately.
                 throw cancelled
@@ -462,6 +497,7 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, meter.outputRmsDb)
         putFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, meter.momentaryLufs)
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
+        putBoolean(PlaybackEffects.SESSION_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled)
         putFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, meter.telemetry.requestedGainDb)
         putFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, meter.telemetry.appliedGainDb)
         putFloat(PlaybackEffects.SESSION_LOW_BAND_INPUT_DBFS, meter.telemetry.lowBandInputDbfs)
@@ -504,6 +540,7 @@ class PlaybackService : MediaSessionService() {
         compressorAttackMs = preferences.getFloat("compressor_attack", 6f).coerceIn(1f, 100f)
         compressorReleaseMs = preferences.getFloat("compressor_release", 120f).coerceIn(10f, 1_000f)
         compressorMakeupDb = preferences.getFloat("compressor_makeup", 0f).coerceIn(-12f, 12f)
+        advancedGainStagingEnabled = preferences.getBoolean("advanced_gain_staging", false)
         batAudioEnabled = preferences.getBoolean(
             "bat_audio_enabled", equalizerEnabled || bassBoostEnabled || preampDb != 0f
         )
@@ -532,6 +569,7 @@ class PlaybackService : MediaSessionService() {
             .putFloat("compressor_attack", compressorAttackMs)
             .putFloat("compressor_release", compressorReleaseMs)
             .putFloat("compressor_makeup", compressorMakeupDb)
+            .putBoolean("advanced_gain_staging", advancedGainStagingEnabled)
             .putString("eq_gains", bandGainsTenthDb.joinToString(","))
             .apply()
     }

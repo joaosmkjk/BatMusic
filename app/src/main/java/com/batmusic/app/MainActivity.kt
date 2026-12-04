@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
     private var outputRmsDb by mutableFloatStateOf(-120f)
     private var momentaryLufs by mutableFloatStateOf(-120f)
     private var integratedLufs by mutableFloatStateOf(-120f)
+    private var advancedGainStagingEnabled by mutableStateOf(false)
     private var audioTelemetry by mutableStateOf(BatAudioTelemetry())
     private var activeTheme by mutableStateOf(BatTheme.default)
     private var themeProfiles by mutableStateOf(mapOf(BatTheme.default.name to BatTheme.default))
@@ -287,6 +288,8 @@ class MainActivity : ComponentActivity() {
                 bassBoostSupported = bassBoostSupported,
                 effectStatus = effectStatus,
                 preampDb = preampDb,
+                advancedGainStagingEnabled = advancedGainStagingEnabled,
+                onAdvancedGainStagingChange = { advancedGainStagingEnabled = it; sendEffectSettings() },
                 compressorEnabled = compressorEnabled,
                 multibandEnabled = multibandEnabled,
                 compressorThreshold = compressorThreshold,
@@ -772,6 +775,7 @@ class MainActivity : ComponentActivity() {
         outputRmsDb = extras.getFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, -120f).coerceIn(-120f, 24f)
         momentaryLufs = extras.getFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, -120f).coerceIn(-120f, 12f)
         integratedLufs = extras.getFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, -120f).coerceIn(-120f, 12f)
+        advancedGainStagingEnabled = extras.getBoolean(PlaybackEffects.SESSION_ADVANCED_GAIN_STAGING, false)
         audioTelemetry = BatAudioTelemetry(
             requestedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, 0f).coerceIn(-60f, 60f),
             appliedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, 0f).coerceIn(-60f, 60f),
@@ -810,6 +814,7 @@ class MainActivity : ComponentActivity() {
             putInt(PlaybackEffects.EXTRA_BAT_BOOST, batBoost)
             putString(PlaybackEffects.EXTRA_VISUALIZER_MODE, if (showNowPlaying && !showEqualizer) visualizerMode else "OFF")
             putBoolean(PlaybackEffects.EXTRA_AUDIO_AB_ORIGINAL, audioABOriginal)
+            putBoolean(PlaybackEffects.EXTRA_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled)
         }
         controller?.sendCustomCommand(PlaybackEffects.command, args)
     }
