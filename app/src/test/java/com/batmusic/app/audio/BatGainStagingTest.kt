@@ -105,6 +105,63 @@ class BatGainStagingTest {
         assertEquals(8.0206f, plan.headroomDb, 0.002f)
         assertEquals(-6.0206f, plan.inputGainDb, 0.002f)
     }
+    @Test
+    fun analyzedTrackPeakReplacesFixedSevenDbBudget() {
+        val quietTrack = BatGainStaging.plan(
+            BatAudioSettings(
+                enabled = true,
+                batBoost = 300,
+                normalizationEnabled = true,
+                normalizationGainDb = 6f,
+                sourceTruePeakDbtp = -20f
+            )
+        )
+        assertEquals(12.0412f, quietTrack.estimatedPositiveStackDb, 0.002f)
+        assertEquals(0f, quietTrack.headroomDb, 0.001f)
+        assertEquals(0f, quietTrack.inputGainDb, 0.001f)
+
+        val peakLimitedTrack = BatGainStaging.plan(
+            BatAudioSettings(
+                enabled = true,
+                batBoost = 300,
+                normalizationEnabled = true,
+                normalizationGainDb = 3f,
+                abMatchGainDb = 3f,
+                sourceTruePeakDbtp = -10f
+            )
+        )
+        assertEquals(2.5f, 12.0412f - peakLimitedTrack.headroomDb, 0.002f)
+        assertEquals(9.5412f, peakLimitedTrack.headroomDb, 0.002f)
+        assertEquals(-9.5412f, peakLimitedTrack.inputGainDb, 0.002f)
+    }
+
+    @Test
+    fun invalidOrNearSilentTrackPeakCannotUnlockUnboundedEffectGain() {
+        val plan = BatGainStaging.plan(
+            BatAudioSettings(
+                enabled = true,
+                preGainDb = 24f,
+                batBoost = 300,
+                compressorEnabled = true,
+                compressorMakeupDb = 24f,
+                sourceTruePeakDbtp = -120f
+            )
+        )
+        assertEquals(53.0412f, plan.headroomDb, 0.003f)
+        assertEquals(-29.0412f, plan.inputGainDb, 0.003f)
+        assertTrue(plan.inputGainDb.isFinite())
+        assertTrue(plan.headroomDb.isFinite())
+    }
+
+    @Test
+    fun missingTrackPeakKeepsConservativeFallbackBudget() {
+        val plan = BatGainStaging.plan(
+            BatAudioSettings(enabled = true, batBoost = 300)
+        )
+        assertEquals(5.0412f, plan.headroomDb, 0.002f)
+        assertEquals(-5.0412f, plan.inputGainDb, 0.002f)
+    }
+
     @Test fun measuredFilterBudgetDoesNotSumNominalBandValues() {
         val plan = BatGainStaging.plan(BatAudioSettings(enabled = true, equalizerEnabled = true, bandGainsDb = List(10) { 12f }, batBoost = 100), peakFilterGainDb = 13.4f)
         assertEquals(13.4f, plan.estimatedPositiveStackDb, 0.001f)

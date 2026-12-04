@@ -81,6 +81,9 @@ internal object PlaybackEffects {
     const val SESSION_OUTPUT_RMS_DB = "audio_output_rms_db"
     const val SESSION_MOMENTARY_LUFS = "audio_momentary_lufs"
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
+    const val SESSION_INPUT_GAIN_TARGET_DB = "audio_input_gain_target_db"
+    const val SESSION_GAIN_BUDGET_HEADROOM_DB = "audio_gain_budget_headroom_db"
+    const val SESSION_POST_GAIN_APPLIED_DB = "audio_post_gain_applied_db"
     const val EXTRA_LIMITER_RELEASE = "limiter_release_ms"
     const val SESSION_VISUALIZER_MODE = "audio_visualizer_mode"
     const val SESSION_WAVEFORM = "audio_visualizer_waveform"
@@ -117,6 +120,7 @@ class PlaybackService : MediaSessionService() {
     private val normalizationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var normalizationJob: Job? = null
     @Volatile private var normalizationGainDb = 0f
+    @Volatile private var normalizationTruePeakDbtp = Float.NaN
     private lateinit var queueStore: PlaybackQueueStore
     private val playbackQueue = PlaybackQueue()
     private var activeQueueContextType = "LIBRARY"
@@ -381,7 +385,8 @@ class PlaybackService : MediaSessionService() {
             limiterReleaseMs = limiterReleaseMs,
             multibandEnabled = multibandEnabled,
             normalizationEnabled = true,
-            normalizationGainDb = normalizationGainDb
+            normalizationGainDb = normalizationGainDb,
+            sourceTruePeakDbtp = normalizationTruePeakDbtp
         ))
     }
 
@@ -394,11 +399,12 @@ class PlaybackService : MediaSessionService() {
     private fun scheduleTrackNormalization(mediaItem: androidx.media3.common.MediaItem?) {
         normalizationJob?.cancel()
         normalizationGainDb = 0f
+        normalizationTruePeakDbtp = Float.NaN
         applyEffects()
         val uri = mediaItem?.localConfiguration?.uri ?: return
         val durationMs = player.duration.coerceAtLeast(0L)
         normalizationJob = normalizationScope.launch {
-            val gain = try {
+            val analysis = try {
                 val fingerprint = withContext(Dispatchers.IO) {
                     val metadata = contentResolver.query(
                         uri,
@@ -417,16 +423,17 @@ class PlaybackService : MediaSessionService() {
                 }
                 val record = AndroidTrackLoudnessAnalyzer(applicationContext)
                     .analyze(uri, fingerprint, durationMs)
-                LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)?.appliedGainDb ?: 0f
+                (LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)?.appliedGainDb ?: 0f) to record.truePeakDbtp
             } catch (cancelled: CancellationException) {
                 // Track changes and service shutdown must stop analysis immediately.
                 throw cancelled
             } catch (_: Exception) {
                 // Permission/decoder/metadata failures fall back to transparent gain.
-                0f
+                0f to Float.NaN
             }
             if (player.currentMediaItem?.localConfiguration?.uri != uri) return@launch
-            normalizationGainDb = gain
+            normalizationGainDb = analysis.first
+            normalizationTruePeakDbtp = analysis.second
             applyEffects()
             publishEffectStatus()
         }
@@ -451,6 +458,9 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, meter.outputRmsDb)
         putFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, meter.momentaryLufs)
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
+        putFloat(PlaybackEffects.SESSION_INPUT_GAIN_TARGET_DB, meter.inputGainTargetDb)
+        putFloat(PlaybackEffects.SESSION_GAIN_BUDGET_HEADROOM_DB, meter.gainBudgetHeadroomDb)
+        putFloat(PlaybackEffects.SESSION_POST_GAIN_APPLIED_DB, meter.postGainAppliedDb)
         putString(PlaybackEffects.SESSION_VISUALIZER_MODE, audioEngine.visualizerMode)
         if (player.isPlaying && audioEngine.visualizerMode != "OFF") {
             val visualizer = audioEngine.visualizerFrame()

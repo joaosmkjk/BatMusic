@@ -12,7 +12,10 @@ data class AudioEngineMeter(
     val preLimiterRmsDb: Float,
     val outputRmsDb: Float,
     val momentaryLufs: Float,
-    val integratedLufs: Float
+    val integratedLufs: Float,
+    val inputGainTargetDb: Float,
+    val gainBudgetHeadroomDb: Float,
+    val postGainAppliedDb: Float
 )
 data class AudioVisualizerFrame(val waveform: FloatArray, val spectrum: FloatArray)
 
@@ -41,7 +44,8 @@ class AudioEngine {
         processor.outputPeak, processor.limiterActive, processor.clippingBlocks,
         processor.limiterGainReductionDb, processor.compressorGainReductionDb,
         processor.preLimiterPeak, processor.preLimiterRmsDb, processor.outputRmsDb,
-        processor.momentaryLufs, processor.integratedLufs
+        processor.momentaryLufs, processor.integratedLufs,
+        processor.inputGainTargetDb, processor.gainBudgetHeadroomDb, processor.postGainAppliedDb
     )
     fun visualizerFrame(): AudioVisualizerFrame {
         processor.copyVisualizerSamples(visualizerSamples)
