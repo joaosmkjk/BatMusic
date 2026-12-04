@@ -147,7 +147,8 @@ class BatGainStagingTest {
                 sourceTruePeakDbtp = -120f
             )
         )
-        assertEquals(7f, plan.headroomDb.coerceAtMost(89f), 0.001f)
+        assertEquals(53.0412f, plan.headroomDb, 0.003f)
+        assertEquals(-29.0412f, plan.inputGainDb, 0.003f)
         assertTrue(plan.inputGainDb.isFinite())
         assertTrue(plan.headroomDb.isFinite())
     }
