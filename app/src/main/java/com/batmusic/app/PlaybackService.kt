@@ -117,6 +117,7 @@ class PlaybackService : MediaSessionService() {
     private val normalizationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var normalizationJob: Job? = null
     @Volatile private var normalizationGainDb = 0f
+    @Volatile private var normalizationTruePeakDbtp = Float.NaN
     private lateinit var queueStore: PlaybackQueueStore
     private val playbackQueue = PlaybackQueue()
     private var activeQueueContextType = "LIBRARY"
@@ -381,7 +382,8 @@ class PlaybackService : MediaSessionService() {
             limiterReleaseMs = limiterReleaseMs,
             multibandEnabled = multibandEnabled,
             normalizationEnabled = true,
-            normalizationGainDb = normalizationGainDb
+            normalizationGainDb = normalizationGainDb,
+            sourceTruePeakDbtp = normalizationTruePeakDbtp
         ))
     }
 
@@ -394,11 +396,12 @@ class PlaybackService : MediaSessionService() {
     private fun scheduleTrackNormalization(mediaItem: androidx.media3.common.MediaItem?) {
         normalizationJob?.cancel()
         normalizationGainDb = 0f
+        normalizationTruePeakDbtp = Float.NaN
         applyEffects()
         val uri = mediaItem?.localConfiguration?.uri ?: return
         val durationMs = player.duration.coerceAtLeast(0L)
         normalizationJob = normalizationScope.launch {
-            val gain = try {
+            val analysis = try {
                 val fingerprint = withContext(Dispatchers.IO) {
                     val metadata = contentResolver.query(
                         uri,
@@ -417,16 +420,17 @@ class PlaybackService : MediaSessionService() {
                 }
                 val record = AndroidTrackLoudnessAnalyzer(applicationContext)
                     .analyze(uri, fingerprint, durationMs)
-                LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)?.appliedGainDb ?: 0f
+                (LoudnessNormalizer.plan(record.integratedLufs, record.truePeakDbtp)?.appliedGainDb ?: 0f) to record.truePeakDbtp
             } catch (cancelled: CancellationException) {
                 // Track changes and service shutdown must stop analysis immediately.
                 throw cancelled
             } catch (_: Exception) {
                 // Permission/decoder/metadata failures fall back to transparent gain.
-                0f
+                0f to Float.NaN
             }
             if (player.currentMediaItem?.localConfiguration?.uri != uri) return@launch
-            normalizationGainDb = gain
+            normalizationGainDb = analysis.first
+            normalizationTruePeakDbtp = analysis.second
             applyEffects()
             publishEffectStatus()
         }
