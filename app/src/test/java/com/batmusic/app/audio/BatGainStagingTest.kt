@@ -125,7 +125,8 @@ class BatGainStagingTest {
                 enabled = true,
                 batBoost = 300,
                 normalizationEnabled = true,
-                normalizationGainDb = 6f,
+                normalizationGainDb = 3f,
+                abMatchGainDb = 3f,
                 sourceTruePeakDbtp = -10f
             )
         )
