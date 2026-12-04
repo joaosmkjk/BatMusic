@@ -41,6 +41,8 @@ data class BatAudioSettings(
     /** Offline LUFS normalization proposal; disabled until a track has valid cached analysis. */
     val normalizationEnabled: Boolean = false,
     val normalizationGainDb: Float = 0f,
+    /** Source-file true peak from the completed offline analysis; NaN means unavailable. */
+    val sourceTruePeakDbtp: Float = Float.NaN,
     /** Temporary A/B compensation only; never persisted as the user's master gain. */
     val abMatchGainDb: Float = 0f
 )
@@ -80,6 +82,10 @@ class BatAudioProcessor : BaseAudioProcessor() {
     /** Net post gain applied after the existing -12/+6 dB budget. */
     @Volatile var postGainAppliedDb: Float = 0f
         private set
+    @Volatile var inputGainTargetDb: Float = 0f
+        private set
+    @Volatile var gainBudgetHeadroomDb: Float = 0f
+        private set
     val momentaryLufs: Float get() = loudnessMeter?.momentaryLufs ?: LoudnessMeter.SILENCE_LUFS
     val integratedLufs: Float get() = loudnessMeter?.integratedLufs ?: LoudnessMeter.SILENCE_LUFS
 
@@ -109,6 +115,7 @@ class BatAudioProcessor : BaseAudioProcessor() {
     private var filters = emptyArray<Pair<Int, Coefficients>>()
     private var compressorEnvelope = 0f
     private val inputGainRamp = LinearGainRamp()
+    private val postGainRamp = LinearGainRamp()
     private var attackCoefficient = 0f
     private var releaseCoefficient = 0f
     private val visualizerRing = FloatArray(VISUALIZER_SIZE)
@@ -141,6 +148,7 @@ class BatAudioProcessor : BaseAudioProcessor() {
         releaseCoefficient = exp(-1f / (sampleRate * 0.12f))
         compressorEnvelope = 0f
         inputGainRamp.reset()
+        postGainRamp.reset()
         compressorGainReductionDb = 0f
         limiterGainReductionDb = 0f
         preLimiterPeak = 0f
@@ -284,10 +292,14 @@ class BatAudioProcessor : BaseAudioProcessor() {
         abMatchRequestedGainDb = abMatchDb
         val postGainDb = (normalizationRequestedGainDb + abMatchRequestedGainDb).coerceIn(-12f, 6f)
         postGainAppliedDb = postGainDb
-        if (postGainDb != 0f) {
-            val postGain = 10f.pow(postGainDb / 20f)
-            for (index in 0 until frameCount * channels) samples[index] *= postGain
+        val postGain = 10f.pow(postGainDb / 20f)
+        postGainRamp.setTarget(postGain, (sampleRate * POST_GAIN_RAMP_MS / 1_000f).toInt().coerceAtLeast(1))
+        for (frame in 0 until frameCount) {
+            val frameGain = postGainRamp.next()
+            val offset = frame * channels
+            for (channel in 0 until channels) samples[offset + channel] *= frameGain
         }
+        postGainAppliedDb = 20f * log10(postGainRamp.currentGain.coerceAtLeast(1e-12f))
 
         val limiter = truePeakLimiter ?: return
         val expectedOutputFrames = limiter.outputFramesAfterInput(frameCount)
@@ -337,6 +349,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
             filters = createFilters(config)
             val measuredFilterPeakDb = peakFilterResponseDb(filters)
             gainStagingPlan = BatGainStaging.plan(config, measuredFilterPeakDb)
+            inputGainTargetDb = gainStagingPlan.inputGainDb
+            gainBudgetHeadroomDb = gainStagingPlan.headroomDb
             val attackMs = config.compressorAttackMs.takeIf { it.isFinite() }?.coerceIn(1f, 100f) ?: 6f
             val releaseMs = config.compressorReleaseMs.takeIf { it.isFinite() }?.coerceIn(10f, 1_000f) ?: 120f
             attackCoefficient = exp(-1f / (sampleRate * attackMs / 1000f))
@@ -578,6 +592,7 @@ class BatAudioProcessor : BaseAudioProcessor() {
     companion object {
         private const val VISUALIZER_SIZE = 4096
         private const val GAIN_RAMP_MS = 20f
+        private const val POST_GAIN_RAMP_MS = 50f
         private const val TRUE_PEAK_CEILING = 0.8912509f // -1 dBFS true-peak target
         private val BAND_HZ = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1_000f, 2_000f, 4_000f, 8_000f, 16_000f)
     }
