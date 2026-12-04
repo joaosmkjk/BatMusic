@@ -93,6 +93,7 @@ fun BatMusicApp(
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
     preLimiterPeak: Float, preLimiterRmsDb: Float, outputRmsDb: Float,
     momentaryLufs: Float, integratedLufs: Float,
+    inputGainTargetDb: Float, gainBudgetHeadroomDb: Float, postGainAppliedDb: Float,
     visualizerMode: String, visualizerWaveform: FloatArray, visualizerSpectrum: FloatArray, visualizerIntensity: Float,
     activeTheme: BatTheme, themeProfiles: Map<String, BatTheme>, screenThemeAssignments: Map<String, String>,
     onSearchChange: (String) -> Unit,
@@ -253,6 +254,8 @@ fun BatMusicApp(
                     limiterGainReductionDb = limiterGainReductionDb, compressorGainReductionDb = compressorGainReductionDb,
                     preLimiterPeak = preLimiterPeak, preLimiterRmsDb = preLimiterRmsDb, outputRmsDb = outputRmsDb,
                     momentaryLufs = momentaryLufs, integratedLufs = integratedLufs,
+                    inputGainTargetDb = inputGainTargetDb, gainBudgetHeadroomDb = gainBudgetHeadroomDb,
+                    postGainAppliedDb = postGainAppliedDb,
                     limiterRelease = limiterRelease,
                     onCompressorEnabled = onCompressorEnabledChange, onMultibandEnabled = onMultibandEnabledChange,
                     onThreshold = onCompressorThresholdChange,
@@ -638,6 +641,7 @@ private fun BatAudioScreen(
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
     preLimiterPeak: Float, preLimiterRmsDb: Float, outputRmsDb: Float,
     momentaryLufs: Float, integratedLufs: Float,
+    inputGainTargetDb: Float, gainBudgetHeadroomDb: Float, postGainAppliedDb: Float,
     onCompressorEnabled: (Boolean) -> Unit, onMultibandEnabled: (Boolean) -> Unit,
     onThreshold: (Float) -> Unit, onRatio: (Float) -> Unit,
     onAttack: (Float) -> Unit, onRelease: (Float) -> Unit, onMakeup: (Float) -> Unit,
@@ -768,6 +772,7 @@ private fun BatAudioScreen(
                     Text("Peak amostra ${(peak * 100f).roundToInt()}%  •  limiter GR ${"%.1f".format(limiterGainReductionDb)} dB  •  compressor GR ${"%.1f".format(compressorGainReductionDb)} dB", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("RMS pré-limiter ${"%.1f".format(preLimiterRmsDb)} dBFS  •  RMS saída ${"%.1f".format(outputRmsDb)} dBFS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("Loudness momentâneo ${"%.1f".format(momentaryLufs)} LUFS  •  integrado ${"%.1f".format(integratedLufs)} LUFS", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Ganho interno ${"%.1f".format(inputGainTargetDb)} dB  •  headroom reservado ${"%.1f".format(gainBudgetHeadroomDb)} dB  •  post-gain ${"%.1f".format(postGainAppliedDb)} dB", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Text("Pico de amostra pré-limiter ${(preLimiterPeak * 100f).roundToInt()}%  •  ${if (limiterActive) "Limiter atuando" else "Limiter em repouso"}  •  blocos limitados: $clippingBlocks", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
