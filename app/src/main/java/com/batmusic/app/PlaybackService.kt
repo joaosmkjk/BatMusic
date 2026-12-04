@@ -68,6 +68,7 @@ internal object PlaybackEffects {
     const val EXTRA_VISUALIZER_MODE = "visualizer_mode"
     const val EXTRA_AUDIO_AB_ORIGINAL = "audio_ab_original"
     const val EXTRA_ADVANCED_GAIN_STAGING = "advanced_gain_staging"
+    const val EXTRA_EQ_DOUBLE_PRECISION = "eq_double_precision"
 
     const val SESSION_EQ_SUPPORTED = "audio_eq_supported"
     const val SESSION_BASS_SUPPORTED = "audio_bass_supported"
@@ -83,6 +84,7 @@ internal object PlaybackEffects {
     const val SESSION_MOMENTARY_LUFS = "audio_momentary_lufs"
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
     const val SESSION_ADVANCED_GAIN_STAGING = "audio_advanced_gain_staging"
+    const val SESSION_EQ_DOUBLE_PRECISION = "audio_eq_double_precision"
     const val SESSION_GAIN_REQUESTED_DB = "audio_gain_requested_db"
     const val SESSION_GAIN_APPLIED_DB = "audio_gain_applied_db"
     const val SESSION_LOW_BAND_INPUT_DBFS = "audio_low_band_input_dbfs"
@@ -132,6 +134,7 @@ class PlaybackService : MediaSessionService() {
     @Volatile private var normalizationGainDb = 0f
     private var normalizationTruePeakDbtp: Float? = null
     private var advancedGainStagingEnabled = false
+    private var eqDoublePrecisionEnabled = false
     private lateinit var queueStore: PlaybackQueueStore
     private val playbackQueue = PlaybackQueue()
     private var activeQueueContextType = "LIBRARY"
@@ -257,6 +260,9 @@ class PlaybackService : MediaSessionService() {
             val previousAdvancedGainStaging = advancedGainStagingEnabled
             advancedGainStagingEnabled = args.getBoolean(
                 PlaybackEffects.EXTRA_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled
+            )
+            eqDoublePrecisionEnabled = args.getBoolean(
+                PlaybackEffects.EXTRA_EQ_DOUBLE_PRECISION, eqDoublePrecisionEnabled
             )
             equalizerEnabled = args.getBoolean(PlaybackEffects.EXTRA_EQ_ENABLED, equalizerEnabled)
             bassBoostEnabled = args.getBoolean(PlaybackEffects.EXTRA_BASS_ENABLED, bassBoostEnabled)
@@ -394,6 +400,7 @@ class PlaybackService : MediaSessionService() {
             batBoost = batBoost,
             equalizerEnabled = equalizerEnabled,
             bandGainsDb = bandGainsTenthDb.map { it / 10f },
+            eqDoublePrecisionEnabled = eqDoublePrecisionEnabled,
             bassBoost = if (bassBoostEnabled) bassStrength / 10 else 0,
             preGainDb = preampDb,
             compressorEnabled = compressorEnabled,
@@ -498,6 +505,7 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, meter.momentaryLufs)
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
         putBoolean(PlaybackEffects.SESSION_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled)
+        putBoolean(PlaybackEffects.SESSION_EQ_DOUBLE_PRECISION, eqDoublePrecisionEnabled)
         putFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, meter.telemetry.requestedGainDb)
         putFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, meter.telemetry.appliedGainDb)
         putFloat(PlaybackEffects.SESSION_LOW_BAND_INPUT_DBFS, meter.telemetry.lowBandInputDbfs)
@@ -541,6 +549,7 @@ class PlaybackService : MediaSessionService() {
         compressorReleaseMs = preferences.getFloat("compressor_release", 120f).coerceIn(10f, 1_000f)
         compressorMakeupDb = preferences.getFloat("compressor_makeup", 0f).coerceIn(-12f, 12f)
         advancedGainStagingEnabled = preferences.getBoolean("advanced_gain_staging", false)
+        eqDoublePrecisionEnabled = preferences.getBoolean("eq_double_precision", false)
         batAudioEnabled = preferences.getBoolean(
             "bat_audio_enabled", equalizerEnabled || bassBoostEnabled || preampDb != 0f
         )
@@ -570,6 +579,7 @@ class PlaybackService : MediaSessionService() {
             .putFloat("compressor_release", compressorReleaseMs)
             .putFloat("compressor_makeup", compressorMakeupDb)
             .putBoolean("advanced_gain_staging", advancedGainStagingEnabled)
+            .putBoolean("eq_double_precision", eqDoublePrecisionEnabled)
             .putString("eq_gains", bandGainsTenthDb.joinToString(","))
             .apply()
     }

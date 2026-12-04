@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
     private var momentaryLufs by mutableFloatStateOf(-120f)
     private var integratedLufs by mutableFloatStateOf(-120f)
     private var advancedGainStagingEnabled by mutableStateOf(false)
+    private var eqDoublePrecisionEnabled by mutableStateOf(false)
     private var audioTelemetry by mutableStateOf(BatAudioTelemetry())
     private var activeTheme by mutableStateOf(BatTheme.default)
     private var themeProfiles by mutableStateOf(mapOf(BatTheme.default.name to BatTheme.default))
@@ -290,6 +291,8 @@ class MainActivity : ComponentActivity() {
                 preampDb = preampDb,
                 advancedGainStagingEnabled = advancedGainStagingEnabled,
                 onAdvancedGainStagingChange = { advancedGainStagingEnabled = it; sendEffectSettings() },
+                eqDoublePrecisionEnabled = eqDoublePrecisionEnabled,
+                onEqDoublePrecisionChange = { eqDoublePrecisionEnabled = it; sendEffectSettings() },
                 compressorEnabled = compressorEnabled,
                 multibandEnabled = multibandEnabled,
                 compressorThreshold = compressorThreshold,
@@ -776,6 +779,7 @@ class MainActivity : ComponentActivity() {
         momentaryLufs = extras.getFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, -120f).coerceIn(-120f, 12f)
         integratedLufs = extras.getFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, -120f).coerceIn(-120f, 12f)
         advancedGainStagingEnabled = extras.getBoolean(PlaybackEffects.SESSION_ADVANCED_GAIN_STAGING, false)
+        eqDoublePrecisionEnabled = extras.getBoolean(PlaybackEffects.SESSION_EQ_DOUBLE_PRECISION, false)
         audioTelemetry = BatAudioTelemetry(
             requestedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, 0f).coerceIn(-60f, 60f),
             appliedGainDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, 0f).coerceIn(-60f, 60f),
@@ -815,6 +819,7 @@ class MainActivity : ComponentActivity() {
             putString(PlaybackEffects.EXTRA_VISUALIZER_MODE, if (showNowPlaying && !showEqualizer) visualizerMode else "OFF")
             putBoolean(PlaybackEffects.EXTRA_AUDIO_AB_ORIGINAL, audioABOriginal)
             putBoolean(PlaybackEffects.EXTRA_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled)
+            putBoolean(PlaybackEffects.EXTRA_EQ_DOUBLE_PRECISION, eqDoublePrecisionEnabled)
         }
         controller?.sendCustomCommand(PlaybackEffects.command, args)
     }

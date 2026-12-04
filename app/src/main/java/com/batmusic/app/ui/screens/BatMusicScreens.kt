@@ -86,6 +86,7 @@ fun BatMusicApp(
     equalizerGains: List<Int>, equalizerSupported: Boolean, bassBoostSupported: Boolean,
     effectStatus: String, preampDb: Float,
     advancedGainStagingEnabled: Boolean, onAdvancedGainStagingChange: (Boolean) -> Unit,
+    eqDoublePrecisionEnabled: Boolean, onEqDoublePrecisionChange: (Boolean) -> Unit,
     compressorEnabled: Boolean, multibandEnabled: Boolean, compressorThreshold: Float, compressorRatio: Float,
     compressorAttack: Float, compressorRelease: Float, compressorMakeup: Float, limiterRelease: Float,
     outputPeak: Float, limiterActive: Boolean, clippingBlocks: Long,
@@ -247,6 +248,8 @@ fun BatMusicApp(
                     onPreGain = onPreampChange,
                     adaptiveGainStagingEnabled = advancedGainStagingEnabled,
                     onAdaptiveGainStagingEnabled = onAdvancedGainStagingChange,
+                    eqDoublePrecisionEnabled = eqDoublePrecisionEnabled,
+                    onEqDoublePrecisionEnabled = onEqDoublePrecisionChange,
                     compressorEnabled = compressorEnabled, multibandEnabled = multibandEnabled,
                     threshold = compressorThreshold, ratio = compressorRatio,
                     attack = compressorAttack, release = compressorRelease, makeup = compressorMakeup,
@@ -601,6 +604,7 @@ private fun BatAudioScreen(
     onGain: (Int, Int) -> Unit, onBassEnabled: (Boolean) -> Unit,
     onBassStrength: (Int) -> Unit, onPreGain: (Float) -> Unit,
     adaptiveGainStagingEnabled: Boolean, onAdaptiveGainStagingEnabled: (Boolean) -> Unit,
+    eqDoublePrecisionEnabled: Boolean, onEqDoublePrecisionEnabled: (Boolean) -> Unit,
     compressorEnabled: Boolean, multibandEnabled: Boolean, threshold: Float, ratio: Float, attack: Float, release: Float, makeup: Float,
     limiterRelease: Float, peak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
@@ -707,6 +711,18 @@ private fun BatAudioScreen(
                         )
                     }
                     Text("Desligado por padrão. Ao ativar, recalcula o headroom e permite até +6 dB de normalização, respeitando o teto de −1,5 dBTP.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+            item {
+                PanelCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("EQ PRECISION • DOUBLE", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Coeficientes Double + estado Direct Form II Transposed", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        }
+                        Switch(checked = eqDoublePrecisionEnabled, onCheckedChange = onEqDoublePrecisionEnabled, enabled = enabled)
+                    }
+                    Text("Desligado por padrão. Compare com o caminho Float legado; o modo Double usa mais CPU.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
             item {

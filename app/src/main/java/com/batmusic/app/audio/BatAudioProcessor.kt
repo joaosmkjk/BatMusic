@@ -25,6 +25,8 @@ data class BatAudioSettings(
     val batBoost: Int = 100,
     val equalizerEnabled: Boolean = false,
     val bandGainsDb: List<Float> = List(10) { 0f },
+    /** Opt-in Double-coefficient/DF2T EQ; false keeps the established Float state path. */
+    val eqDoublePrecisionEnabled: Boolean = false,
     val bassBoost: Int = 0,
     val preGainDb: Float = 0f,
     val compressorEnabled: Boolean = false,
@@ -108,7 +110,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
     private var channels = 0
     private var sampleRate = 0
     private var formatSupported = false
-    private var states = emptyArray<Array<BiquadState>>()
+    private var floatStates = emptyArray<Array<FloatBiquadState>>()
+    private var doubleStates = emptyArray<Array<DoubleBiquadState>>()
     private var sampleBuffer = FloatArray(0)
     private var rawSampleBits = IntArray(0)
     private var outputSamples = FloatArray(0)
@@ -122,7 +125,7 @@ class BatAudioProcessor : BaseAudioProcessor() {
     private var configuredEncoding = C.ENCODING_INVALID
     private var appliedSettings: BatAudioSettings? = null
     @Volatile private var gainStagingPlan = BatGainStagingPlan(0f, 0f, 0f)
-    @Volatile private var filters = emptyArray<Pair<Int, Coefficients>>()
+    @Volatile private var filters = emptyArray<Pair<Int, BiquadCoefficients>>()
     private var compressorEnvelope = 0f
     private val inputGainRamp = LinearGainRamp()
     private var attackCoefficient = 0f
@@ -154,7 +157,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
     override fun isActive(): Boolean = formatSupported
 
     override fun onFlush() {
-        states = Array(channels) { Array(11) { BiquadState() } }
+        floatStates = Array(channels) { Array(11) { FloatBiquadState() } }
+        doubleStates = Array(channels) { Array(11) { DoubleBiquadState() } }
         attackCoefficient = exp(-1f / (sampleRate * 0.006f))
         releaseCoefficient = exp(-1f / (sampleRate * 0.12f))
         compressorEnvelope = 0f
@@ -378,18 +382,22 @@ class BatAudioProcessor : BaseAudioProcessor() {
         val ratio = config.compressorRatio.takeIf { it.isFinite() }?.coerceIn(1f, 12f) ?: 3f
         var maximumReductionDb = 0f
         var inputGainSum = 0.0
+        val activeFilters = filters
 
         for (frame in 0 until frameCount) {
             val offset = frame * channels
             val frameInputGain = inputGainRamp.next()
             inputGainSum += frameInputGain.toDouble()
             var framePeak = 0f
-            val activeFilters = filters
             for (channel in 0 until channels) {
                 val sampleIndex = offset + channel
                 var value = samples[sampleIndex].let { if (it.isFinite()) it else 0f }
                 for ((filterIndex, coefficients) in activeFilters) {
-                    value = states[channel][filterIndex].process(value, coefficients)
+                    value = if (config.eqDoublePrecisionEnabled) {
+                        doubleStates[channel][filterIndex].process(value.toDouble(), coefficients).toFloat()
+                    } else {
+                        floatStates[channel][filterIndex].process(value, coefficients)
+                    }
                 }
                 if (!value.isFinite()) value = 0f
                 value *= frameInputGain
@@ -503,53 +511,41 @@ class BatAudioProcessor : BaseAudioProcessor() {
         for (i in 0 until size) destination[i] = visualizerRing[(start + i) % visualizerRing.size]
     }
 
-    private fun createFilters(config: BatAudioSettings): Array<Pair<Int, Coefficients>> = buildList {
-        val bass = config.bassBoost.coerceIn(0, 100) * 0.12f
-        if (bass > 0.01f) add(0 to lowShelf(95f, bass))
+    private fun createFilters(config: BatAudioSettings): Array<Pair<Int, BiquadCoefficients>> = buildList {
+        val bass = config.bassBoost.coerceIn(0, 100) * 0.12
+        if (bass > 0.01) add(0 to BiquadDesign.lowShelf(95.0, bass, sampleRate.toDouble()))
         if (config.equalizerEnabled) {
             for (band in BAND_HZ.indices) {
                 val gain = config.bandGainsDb.getOrElse(band) { 0f }
                     .takeIf { it.isFinite() }?.coerceIn(-12f, 12f) ?: 0f
-                if (abs(gain) > 0.01f) add((band + 1) to peaking(BAND_HZ[band], gain))
+                if (abs(gain) > 0.01f) {
+                    add((band + 1) to BiquadDesign.peaking(BAND_HZ[band].toDouble(), gain.toDouble(), sampleRate.toDouble()))
+                }
             }
         }
     }.toTypedArray()
 
-    private data class Coefficients(val b0: Float, val b1: Float, val b2: Float, val a1: Float, val a2: Float)
-    private class BiquadState {
+    private class FloatBiquadState {
         private var x1 = 0f; private var x2 = 0f; private var y1 = 0f; private var y2 = 0f
-        fun process(x: Float, c: Coefficients): Float {
-            val y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
+        fun process(x: Float, c: BiquadCoefficients): Float {
+            val f = c.float
+            val y = f.b0 * x + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2
             x2 = x1; x1 = x; y2 = y1; y1 = y
             return y
         }
     }
 
-    private fun peaking(hz: Float, db: Float): Coefficients {
-        val safeHz = hz.coerceIn(1f, sampleRate * 0.45f)
-        val a = 10.0.pow(db / 40.0).toFloat()
-        val w = (2.0 * PI * safeHz / sampleRate).toFloat()
-        val alpha = sin(w) / 2f
-        val c = cos(w)
-        return normalize(1f + alpha * a, -2f * c, 1f - alpha * a,
-            1f + alpha / a, -2f * c, 1f - alpha / a)
+    /** Direct Form II Transposed with Double state and Double coefficients. */
+    private class DoubleBiquadState {
+        private var z1 = 0.0
+        private var z2 = 0.0
+        fun process(x: Double, c: BiquadCoefficients): Double {
+            val y = c.b0 * x + z1
+            z1 = c.b1 * x - c.a1 * y + z2
+            z2 = c.b2 * x - c.a2 * y
+            return y
+        }
     }
-
-    private fun lowShelf(hz: Float, db: Float): Coefficients {
-        val safeHz = hz.coerceIn(1f, sampleRate * 0.45f)
-        val a = 10.0.pow(db / 40.0).toFloat()
-        val w = (2.0 * PI * safeHz / sampleRate).toFloat()
-        val c = cos(w); val s = sin(w)
-        val alpha = s * 0.5f * kotlin.math.sqrt(2f)
-        val root = 2f * kotlin.math.sqrt(a) * alpha
-        return normalize(a * ((a + 1f) - (a - 1f) * c + root),
-            2f * a * ((a - 1f) - (a + 1f) * c), a * ((a + 1f) - (a - 1f) * c - root),
-            (a + 1f) + (a - 1f) * c + root, -2f * ((a - 1f) + (a + 1f) * c),
-            (a + 1f) + (a - 1f) * c - root)
-    }
-
-    private fun normalize(b0: Float, b1: Float, b2: Float, a0: Float, a1: Float, a2: Float) =
-        Coefficients(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
 
     companion object {
         private const val VISUALIZER_SIZE = 4096
