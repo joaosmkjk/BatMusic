@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
     private var outputRmsDb by mutableFloatStateOf(-120f)
     private var momentaryLufs by mutableFloatStateOf(-120f)
     private var integratedLufs by mutableFloatStateOf(-120f)
+    private var inputGainTargetDb by mutableFloatStateOf(0f)
+    private var gainBudgetHeadroomDb by mutableFloatStateOf(0f)
+    private var postGainAppliedDb by mutableFloatStateOf(0f)
     private var activeTheme by mutableStateOf(BatTheme.default)
     private var themeProfiles by mutableStateOf(mapOf(BatTheme.default.name to BatTheme.default))
     private var screenThemeAssignments by mutableStateOf(emptyMap<String, String>())
@@ -307,6 +310,9 @@ class MainActivity : ComponentActivity() {
                 outputRmsDb = outputRmsDb,
                 momentaryLufs = momentaryLufs,
                 integratedLufs = integratedLufs,
+                inputGainTargetDb = inputGainTargetDb,
+                gainBudgetHeadroomDb = gainBudgetHeadroomDb,
+                postGainAppliedDb = postGainAppliedDb,
                 activeTheme = activeTheme,
                 themeProfiles = themeProfiles,
                 screenThemeAssignments = screenThemeAssignments,
@@ -769,6 +775,9 @@ class MainActivity : ComponentActivity() {
         outputRmsDb = extras.getFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, -120f).coerceIn(-120f, 24f)
         momentaryLufs = extras.getFloat(PlaybackEffects.SESSION_MOMENTARY_LUFS, -120f).coerceIn(-120f, 12f)
         integratedLufs = extras.getFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, -120f).coerceIn(-120f, 12f)
+        inputGainTargetDb = extras.getFloat(PlaybackEffects.SESSION_INPUT_GAIN_TARGET_DB, 0f).coerceIn(-96f, 24f)
+        gainBudgetHeadroomDb = extras.getFloat(PlaybackEffects.SESSION_GAIN_BUDGET_HEADROOM_DB, 0f).coerceIn(0f, 96f)
+        postGainAppliedDb = extras.getFloat(PlaybackEffects.SESSION_POST_GAIN_APPLIED_DB, 0f).coerceIn(-12f, 6f)
         extras.getFloatArray(PlaybackEffects.SESSION_WAVEFORM)?.let { visualizerWaveform = it }
         extras.getFloatArray(PlaybackEffects.SESSION_SPECTRUM)?.let { visualizerSpectrum = it }
     }
