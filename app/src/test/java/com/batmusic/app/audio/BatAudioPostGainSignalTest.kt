@@ -66,6 +66,55 @@ class BatAudioPostGainSignalTest {
 
 
     @Test
+    fun postGainChangesRampInsteadOfSteppingAtTrackAnalysisCompletion() {
+        val sampleRate = 48_000
+        val firstFrames = 3_000
+        val totalFrames = 12_000
+        val processor = BatAudioProcessor().apply {
+            settings = BatAudioSettings(enabled = false, limiterEnabled = true)
+            configure(AudioProcessor.AudioFormat(sampleRate, 1, C.ENCODING_PCM_FLOAT))
+            flush()
+        }
+        val output = FloatArray(totalFrames)
+        val block = ByteBuffer.allocateDirect(firstFrames * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        var outputOffset = 0
+
+        block.clear()
+        repeat(firstFrames) { block.putFloat(0.1f) }
+        block.flip()
+        processor.queueInput(block)
+        outputOffset += readOutput(processor, output, outputOffset)
+
+        processor.settings = BatAudioSettings(
+            enabled = false,
+            limiterEnabled = true,
+            normalizationEnabled = true,
+            normalizationGainDb = 6f
+        )
+        var remaining = totalFrames - firstFrames
+        while (remaining > 0) {
+            val count = minOf(firstFrames, remaining)
+            block.clear()
+            repeat(count) { block.putFloat(0.1f) }
+            block.flip()
+            processor.queueInput(block)
+            outputOffset += readOutput(processor, output, outputOffset)
+            remaining -= count
+        }
+        processor.queueEndOfStream()
+        outputOffset += readOutput(processor, output, outputOffset)
+
+        assertEquals(totalFrames, outputOffset)
+        val start = firstFrames + 300
+        val middle = firstFrames + 1_200
+        val settled = firstFrames + 3_000
+        assertTrue("Post-gain should rise smoothly after analysis becomes available",
+            output[start] < output[middle] && output[middle] < output[settled])
+        assertEquals("The post-gain ramp should settle at the requested gain",
+            6f, processor.postGainAppliedDb, 0.01f)
+    }
+
+    @Test
     fun compressorPostGainAndSafetyLimiterRemainConsistentTogether() {
         val sampleRate = 48_000
         val frames = 16_000
