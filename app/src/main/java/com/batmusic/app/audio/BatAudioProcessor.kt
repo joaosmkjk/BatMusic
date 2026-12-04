@@ -35,6 +35,11 @@ data class BatAudioSettings(
     val compressorAttackMs: Float = 6f,
     val compressorReleaseMs: Float = 120f,
     val compressorMakeupDb: Float = 0f,
+    /** Opt-in hybrid detector; false retains the previous full-band peak detector. */
+    val compressorHybridDetectorEnabled: Boolean = false,
+    val compressorDetectorBlend: Float = 0.5f,
+    val compressorSidechainHighPassHz: Float = 120f,
+    val compressorKneeDb: Float = 6f,
     /** Independent release time for the output true-peak limiter. */
     val limiterReleaseMs: Float = 120f,
     val multibandEnabled: Boolean = false,
@@ -127,6 +132,10 @@ class BatAudioProcessor : BaseAudioProcessor() {
     @Volatile private var gainStagingPlan = BatGainStagingPlan(0f, 0f, 0f)
     @Volatile private var filters = emptyArray<Pair<Int, BiquadCoefficients>>()
     private var compressorEnvelope = 0f
+    private var sidechainHighPassCoefficient = 0f
+    private var sidechainPreviousInput = FloatArray(0)
+    private var sidechainPreviousOutput = FloatArray(0)
+    private var sidechainRmsSquaredEnvelope = 0f
     private val inputGainRamp = LinearGainRamp()
     private var attackCoefficient = 0f
     private var releaseCoefficient = 0f
@@ -159,9 +168,12 @@ class BatAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         floatStates = Array(channels) { Array(11) { FloatBiquadState() } }
         doubleStates = Array(channels) { Array(11) { DoubleBiquadState() } }
-        attackCoefficient = exp(-1f / (sampleRate * 0.006f))
-        releaseCoefficient = exp(-1f / (sampleRate * 0.12f))
+        sidechainPreviousInput = FloatArray(channels)
+        sidechainPreviousOutput = FloatArray(channels)
+        attackCoefficient = exp(-1f / (sampleRate * 0.010f))
+        releaseCoefficient = exp(-1f / (sampleRate * 0.150f))
         compressorEnvelope = 0f
+        sidechainRmsSquaredEnvelope = 0f
         inputGainRamp.reset()
         compressorGainReductionDb = 0f
         limiterGainReductionDb = 0f
@@ -357,10 +369,22 @@ class BatAudioProcessor : BaseAudioProcessor() {
 
     private fun processEffects(samples: FloatArray, frameCount: Int, config: BatAudioSettings) {
         if (config != appliedSettings) {
+            val previous = appliedSettings
             val attackMs = config.compressorAttackMs.takeIf { it.isFinite() }?.coerceIn(1f, 100f) ?: 6f
             val releaseMs = config.compressorReleaseMs.takeIf { it.isFinite() }?.coerceIn(10f, 1_000f) ?: 120f
             attackCoefficient = exp(-1f / (sampleRate * attackMs / 1000f))
             releaseCoefficient = exp(-1f / (sampleRate * releaseMs / 1000f))
+            val highPassHz = config.compressorSidechainHighPassHz
+                .takeIf { it.isFinite() }?.coerceIn(20f, 500f) ?: 120f
+            val rc = 1f / (2f * PI.toFloat() * highPassHz)
+            val dt = 1f / sampleRate
+            sidechainHighPassCoefficient = rc / (rc + dt)
+            if (previous?.compressorHybridDetectorEnabled != config.compressorHybridDetectorEnabled ||
+                previous?.compressorSidechainHighPassHz != config.compressorSidechainHighPassHz) {
+                sidechainPreviousInput.fill(0f)
+                sidechainPreviousOutput.fill(0f)
+                sidechainRmsSquaredEnvelope = 0f
+            }
             appliedSettings = config
         }
         val amount = ((config.batBoost.coerceIn(100, 200) - 100) / 100f)
@@ -376,10 +400,22 @@ class BatAudioProcessor : BaseAudioProcessor() {
         val normalizationDb = if (config.normalizationEnabled) {
             config.normalizationGainDb.takeIf { it.isFinite() }?.coerceIn(minNormalizationGain, maxNormalizationGain) ?: 0f
         } else 0f
-        val makeupGain = 10f.pow((amount * 6.0206f + extraMakeupDb) / 20f)
+        val batGainLinear = 10f.pow(amount * 6.0206f / 20f)
+        val compressorMakeupGain = 10f.pow(extraMakeupDb / 20f)
+        // Preserve the exact legacy combined multiplier unless the opt-in hybrid
+        // detector is selected; in hybrid mode the two gain stages stay separate.
+        val makeupGain = if (config.compressorHybridDetectorEnabled) {
+            batGainLinear * compressorMakeupGain
+        } else {
+            10f.pow((amount * 6.0206f + extraMakeupDb) / 20f)
+        }
         val thresholdDb = config.compressorThresholdDb.takeIf { it.isFinite() }?.coerceIn(-36f, 0f) ?: -12f
         val threshold = 10f.pow(thresholdDb / 20f)
         val ratio = config.compressorRatio.takeIf { it.isFinite() }?.coerceIn(1f, 12f) ?: 3f
+        val detectorBlend = config.compressorDetectorBlend.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
+        val kneeDb = if (config.compressorHybridDetectorEnabled) {
+            config.compressorKneeDb.takeIf { it.isFinite() }?.coerceIn(0f, 18f) ?: 6f
+        } else 6f
         var maximumReductionDb = 0f
         var inputGainSum = 0.0
         val activeFilters = filters
@@ -389,6 +425,8 @@ class BatAudioProcessor : BaseAudioProcessor() {
             val frameInputGain = inputGainRamp.next()
             inputGainSum += frameInputGain.toDouble()
             var framePeak = 0f
+            var sidechainPeak = 0f
+            var sidechainSquareSum = 0.0
             for (channel in 0 until channels) {
                 val sampleIndex = offset + channel
                 var value = samples[sampleIndex].let { if (it.isFinite()) it else 0f }
@@ -403,16 +441,35 @@ class BatAudioProcessor : BaseAudioProcessor() {
                 value *= frameInputGain
                 samples[sampleIndex] = value
                 framePeak = maxOf(framePeak, abs(value))
+                if (config.compressorEnabled && config.compressorHybridDetectorEnabled) {
+                    val sidechainValue = sidechainHighPassCoefficient *
+                        (sidechainPreviousOutput[channel] + value - sidechainPreviousInput[channel])
+                    sidechainPreviousInput[channel] = value
+                    sidechainPreviousOutput[channel] = sidechainValue
+                    sidechainPeak = maxOf(sidechainPeak, abs(sidechainValue))
+                    sidechainSquareSum += sidechainValue.toDouble() * sidechainValue
+                }
             }
+
+            // RMS is a smoothed temporal mean-square envelope, not a single-frame
+            // channel RMS (which collapses to abs(sample) for mono). Only the
+            // sidechain is filtered; program samples remain untouched by the HPF.
+            val detectorLevel = if (config.compressorHybridDetectorEnabled) {
+                val frameMeanSquare = (sidechainSquareSum / channels.coerceAtLeast(1)).toFloat()
+                val rmsCoefficient = if (frameMeanSquare > sidechainRmsSquaredEnvelope) attackCoefficient else releaseCoefficient
+                sidechainRmsSquaredEnvelope = rmsCoefficient * sidechainRmsSquaredEnvelope +
+                    (1f - rmsCoefficient) * frameMeanSquare
+                val rms = sqrt(sidechainRmsSquaredEnvelope.coerceAtLeast(0f))
+                detectorBlend * sidechainPeak + (1f - detectorBlend) * rms
+            } else framePeak
 
             // Skip detector/log/ratio work entirely when compression is disabled.
             val compressionGain = if (config.compressorEnabled) {
-                val coefficient = if (framePeak > compressorEnvelope) attackCoefficient else releaseCoefficient
-                compressorEnvelope = coefficient * compressorEnvelope + (1f - coefficient) * framePeak
+                val coefficient = if (detectorLevel > compressorEnvelope) attackCoefficient else releaseCoefficient
+                compressorEnvelope = coefficient * compressorEnvelope + (1f - coefficient) * detectorLevel
                 val detectorDb = 8.68589f * ln(compressorEnvelope.coerceAtLeast(1e-5f))
                 val thresholdDb = 8.68589f * ln(threshold)
                 val overThresholdDb = detectorDb - thresholdDb
-                val kneeDb = 6f
                 val reductionDb = when {
                     overThresholdDb <= -kneeDb / 2f -> 0f
                     overThresholdDb >= kneeDb / 2f -> overThresholdDb * (1f - 1f / ratio)

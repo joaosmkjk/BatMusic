@@ -251,6 +251,12 @@ internal class LookaheadTruePeakLimiter(
         private const val INTERPOLATOR_FIRST_TAP = -7
         private const val INTERPOLATOR_FUTURE_FRAMES = 8
 
+        /** Exposes the production 4x FIR taps to independent offline tests only. */
+        internal fun interpolationCoefficientForTest(phase: Int, tap: Int): Float {
+            require(phase in 0 until OVERSAMPLE_FACTOR && tap in 0 until INTERPOLATOR_TAPS)
+            return INTERPOLATION_COEFFICIENTS[phase * INTERPOLATOR_TAPS + tap]
+        }
+
         // Four 1/4-sample phases of a normalized 16-tap Blackman-windowed sinc.
         // Phase zero is an exact sample phase; the other coefficients are precomputed.
         private val INTERPOLATION_COEFFICIENTS = floatArrayOf(

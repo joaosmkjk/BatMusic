@@ -109,6 +109,10 @@ class MainActivity : ComponentActivity() {
     private var showNowPlaying by mutableStateOf(false)
     private var preampDb by mutableFloatStateOf(0f)
     private var compressorEnabled by mutableStateOf(false)
+    private var compressorHybridDetectorEnabled by mutableStateOf(false)
+    private var compressorDetectorBlend by mutableFloatStateOf(0.5f)
+    private var compressorSidechainHighPassHz by mutableFloatStateOf(120f)
+    private var compressorKneeDb by mutableFloatStateOf(6f)
     private var multibandEnabled by mutableStateOf(false)
     private var limiterRelease by mutableFloatStateOf(120f)
     private var compressorThreshold by mutableFloatStateOf(-12f)
@@ -294,6 +298,25 @@ class MainActivity : ComponentActivity() {
                 eqDoublePrecisionEnabled = eqDoublePrecisionEnabled,
                 onEqDoublePrecisionChange = { eqDoublePrecisionEnabled = it; sendEffectSettings() },
                 compressorEnabled = compressorEnabled,
+                compressorHybridDetectorEnabled = compressorHybridDetectorEnabled,
+                onCompressorHybridDetectorChange = { enabled ->
+                    if (enabled) {
+                        // Apply the suggested hybrid starting point only where the
+                        // user still has untouched legacy defaults; preserve custom values.
+                        if (compressorThreshold == -12f) compressorThreshold = -18f
+                        if (compressorRatio == 3f) compressorRatio = 2f
+                        if (compressorAttack == 6f) compressorAttack = 10f
+                        if (compressorRelease == 120f) compressorRelease = 150f
+                    }
+                    compressorHybridDetectorEnabled = enabled
+                    sendEffectSettings()
+                },
+                compressorDetectorBlend = compressorDetectorBlend,
+                onCompressorDetectorBlendChange = { compressorDetectorBlend = it; sendEffectSettings() },
+                compressorSidechainHighPassHz = compressorSidechainHighPassHz,
+                onCompressorSidechainHighPassChange = { compressorSidechainHighPassHz = it; sendEffectSettings() },
+                compressorKneeDb = compressorKneeDb,
+                onCompressorKneeChange = { compressorKneeDb = it; sendEffectSettings() },
                 multibandEnabled = multibandEnabled,
                 compressorThreshold = compressorThreshold,
                 compressorRatio = compressorRatio,
@@ -773,6 +796,10 @@ class MainActivity : ComponentActivity() {
         clippingBlocks = extras.getLong(PlaybackEffects.SESSION_CLIP_BLOCKS, 0L)
         limiterGainReductionDb = extras.getFloat(PlaybackEffects.SESSION_LIMITER_GR_DB, 0f).coerceAtLeast(0f)
         compressorGainReductionDb = extras.getFloat(PlaybackEffects.SESSION_COMPRESSOR_GR_DB, 0f).coerceAtLeast(0f)
+        compressorHybridDetectorEnabled = extras.getBoolean(PlaybackEffects.SESSION_COMPRESSOR_HYBRID, false)
+        compressorDetectorBlend = extras.getFloat(PlaybackEffects.SESSION_COMPRESSOR_BLEND, 0.5f).coerceIn(0f, 1f)
+        compressorSidechainHighPassHz = extras.getFloat(PlaybackEffects.SESSION_COMPRESSOR_HPF, 120f).coerceIn(20f, 500f)
+        compressorKneeDb = extras.getFloat(PlaybackEffects.SESSION_COMPRESSOR_KNEE, 6f).coerceIn(0f, 18f)
         preLimiterPeak = extras.getFloat(PlaybackEffects.SESSION_PRE_LIMITER_PEAK, 0f).coerceAtLeast(0f)
         preLimiterRmsDb = extras.getFloat(PlaybackEffects.SESSION_PRE_LIMITER_RMS_DB, -120f).coerceIn(-120f, 24f)
         outputRmsDb = extras.getFloat(PlaybackEffects.SESSION_OUTPUT_RMS_DB, -120f).coerceIn(-120f, 24f)
@@ -807,6 +834,10 @@ class MainActivity : ComponentActivity() {
             putInt(PlaybackEffects.EXTRA_BASS_STRENGTH, bassBoostStrength)
             putFloat(PlaybackEffects.EXTRA_PREAMP_DB, preampDb)
             putBoolean(PlaybackEffects.EXTRA_COMPRESSOR_ENABLED, compressorEnabled)
+            putBoolean(PlaybackEffects.EXTRA_COMPRESSOR_HYBRID, compressorHybridDetectorEnabled)
+            putFloat(PlaybackEffects.EXTRA_COMPRESSOR_BLEND, compressorDetectorBlend)
+            putFloat(PlaybackEffects.EXTRA_COMPRESSOR_HPF, compressorSidechainHighPassHz)
+            putFloat(PlaybackEffects.EXTRA_COMPRESSOR_KNEE, compressorKneeDb)
             putBoolean(PlaybackEffects.EXTRA_MULTIBAND_ENABLED, multibandEnabled)
             putFloat(PlaybackEffects.EXTRA_COMPRESSOR_THRESHOLD, compressorThreshold)
             putFloat(PlaybackEffects.EXTRA_COMPRESSOR_RATIO, compressorRatio)

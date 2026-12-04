@@ -87,7 +87,12 @@ fun BatMusicApp(
     effectStatus: String, preampDb: Float,
     advancedGainStagingEnabled: Boolean, onAdvancedGainStagingChange: (Boolean) -> Unit,
     eqDoublePrecisionEnabled: Boolean, onEqDoublePrecisionChange: (Boolean) -> Unit,
-    compressorEnabled: Boolean, multibandEnabled: Boolean, compressorThreshold: Float, compressorRatio: Float,
+    compressorEnabled: Boolean, compressorHybridDetectorEnabled: Boolean,
+    onCompressorHybridDetectorChange: (Boolean) -> Unit,
+    compressorDetectorBlend: Float, onCompressorDetectorBlendChange: (Float) -> Unit,
+    compressorSidechainHighPassHz: Float, onCompressorSidechainHighPassChange: (Float) -> Unit,
+    compressorKneeDb: Float, onCompressorKneeChange: (Float) -> Unit,
+    multibandEnabled: Boolean, compressorThreshold: Float, compressorRatio: Float,
     compressorAttack: Float, compressorRelease: Float, compressorMakeup: Float, limiterRelease: Float,
     outputPeak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
@@ -250,7 +255,16 @@ fun BatMusicApp(
                     onAdaptiveGainStagingEnabled = onAdvancedGainStagingChange,
                     eqDoublePrecisionEnabled = eqDoublePrecisionEnabled,
                     onEqDoublePrecisionEnabled = onEqDoublePrecisionChange,
-                    compressorEnabled = compressorEnabled, multibandEnabled = multibandEnabled,
+                    compressorEnabled = compressorEnabled,
+                    compressorHybridDetectorEnabled = compressorHybridDetectorEnabled,
+                    onCompressorHybridDetectorChange = onCompressorHybridDetectorChange,
+                    compressorDetectorBlend = compressorDetectorBlend,
+                    onCompressorDetectorBlendChange = onCompressorDetectorBlendChange,
+                    compressorSidechainHighPassHz = compressorSidechainHighPassHz,
+                    onCompressorSidechainHighPassChange = onCompressorSidechainHighPassChange,
+                    compressorKneeDb = compressorKneeDb,
+                    onCompressorKneeChange = onCompressorKneeChange,
+                    multibandEnabled = multibandEnabled,
                     threshold = compressorThreshold, ratio = compressorRatio,
                     attack = compressorAttack, release = compressorRelease, makeup = compressorMakeup,
                     peak = outputPeak, limiterActive = limiterActive, clippingBlocks = clippingBlocks,
@@ -605,7 +619,12 @@ private fun BatAudioScreen(
     onBassStrength: (Int) -> Unit, onPreGain: (Float) -> Unit,
     adaptiveGainStagingEnabled: Boolean, onAdaptiveGainStagingEnabled: (Boolean) -> Unit,
     eqDoublePrecisionEnabled: Boolean, onEqDoublePrecisionEnabled: (Boolean) -> Unit,
-    compressorEnabled: Boolean, multibandEnabled: Boolean, threshold: Float, ratio: Float, attack: Float, release: Float, makeup: Float,
+    compressorEnabled: Boolean, compressorHybridDetectorEnabled: Boolean,
+    onCompressorHybridDetectorChange: (Boolean) -> Unit,
+    compressorDetectorBlend: Float, onCompressorDetectorBlendChange: (Float) -> Unit,
+    compressorSidechainHighPassHz: Float, onCompressorSidechainHighPassChange: (Float) -> Unit,
+    compressorKneeDb: Float, onCompressorKneeChange: (Float) -> Unit,
+    multibandEnabled: Boolean, threshold: Float, ratio: Float, attack: Float, release: Float, makeup: Float,
     limiterRelease: Float, peak: Float, limiterActive: Boolean, clippingBlocks: Long,
     limiterGainReductionDb: Float, compressorGainReductionDb: Float,
     preLimiterPeak: Float, preLimiterRmsDb: Float, outputRmsDb: Float,
@@ -738,7 +757,22 @@ private fun BatAudioScreen(
                     FloatSliderRow("Ratio", ratio, ":1", 1f..12f, 21, enabled && compressorEnabled, onRatio)
                     FloatSliderRow("Attack", attack, " ms", 1f..100f, 98, enabled && compressorEnabled, onAttack)
                     FloatSliderRow("Release", release, " ms", 10f..1_000f, 197, enabled && compressorEnabled, onRelease)
-                    FloatSliderRow("Makeup", makeup, " dB", -12f..12f, 47, enabled && compressorEnabled, onMakeup)
+                    FloatSliderRow("Makeup manual", makeup, " dB", -12f..12f, 47, enabled && compressorEnabled, onMakeup)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("DETECTOR HÍBRIDO • PEAK/RMS", color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("HPF somente no sidechain; o grave continua no áudio", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = compressorHybridDetectorEnabled,
+                            onCheckedChange = onCompressorHybridDetectorChange,
+                            enabled = enabled && compressorEnabled
+                        )
+                    }
+                    FloatSliderRow("Peak/RMS blend", compressorDetectorBlend, "", 0f..1f, 20, enabled && compressorEnabled && compressorHybridDetectorEnabled, onCompressorDetectorBlendChange)
+                    FloatSliderRow("Sidechain HPF", compressorSidechainHighPassHz, " Hz", 20f..500f, 48, enabled && compressorEnabled && compressorHybridDetectorEnabled, onCompressorSidechainHighPassChange)
+                    FloatSliderRow("Soft knee", compressorKneeDb, " dB", 0f..18f, 36, enabled && compressorEnabled && compressorHybridDetectorEnabled, onCompressorKneeChange)
+                    Text("Ponto de partida: attack 10 ms • release 150 ms • threshold −18 dBFS • ratio 2:1 • knee 6 dB. Makeup automático desligado.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
             item {

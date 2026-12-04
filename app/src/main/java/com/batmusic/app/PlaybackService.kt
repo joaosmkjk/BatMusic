@@ -69,6 +69,10 @@ internal object PlaybackEffects {
     const val EXTRA_AUDIO_AB_ORIGINAL = "audio_ab_original"
     const val EXTRA_ADVANCED_GAIN_STAGING = "advanced_gain_staging"
     const val EXTRA_EQ_DOUBLE_PRECISION = "eq_double_precision"
+    const val EXTRA_COMPRESSOR_HYBRID = "compressor_hybrid_detector"
+    const val EXTRA_COMPRESSOR_BLEND = "compressor_detector_blend"
+    const val EXTRA_COMPRESSOR_HPF = "compressor_sidechain_hpf_hz"
+    const val EXTRA_COMPRESSOR_KNEE = "compressor_knee_db"
 
     const val SESSION_EQ_SUPPORTED = "audio_eq_supported"
     const val SESSION_BASS_SUPPORTED = "audio_bass_supported"
@@ -85,6 +89,10 @@ internal object PlaybackEffects {
     const val SESSION_INTEGRATED_LUFS = "audio_integrated_lufs"
     const val SESSION_ADVANCED_GAIN_STAGING = "audio_advanced_gain_staging"
     const val SESSION_EQ_DOUBLE_PRECISION = "audio_eq_double_precision"
+    const val SESSION_COMPRESSOR_HYBRID = "audio_compressor_hybrid"
+    const val SESSION_COMPRESSOR_BLEND = "audio_compressor_blend"
+    const val SESSION_COMPRESSOR_HPF = "audio_compressor_hpf"
+    const val SESSION_COMPRESSOR_KNEE = "audio_compressor_knee"
     const val SESSION_GAIN_REQUESTED_DB = "audio_gain_requested_db"
     const val SESSION_GAIN_APPLIED_DB = "audio_gain_applied_db"
     const val SESSION_LOW_BAND_INPUT_DBFS = "audio_low_band_input_dbfs"
@@ -169,6 +177,10 @@ class PlaybackService : MediaSessionService() {
     private var compressorAttackMs = 6f
     private var compressorReleaseMs = 120f
     private var compressorMakeupDb = 0f
+    private var compressorHybridDetectorEnabled = false
+    private var compressorDetectorBlend = 0.5f
+    private var compressorSidechainHighPassHz = 120f
+    private var compressorKneeDb = 6f
     private var batAudioEnabled = false
     private var batBoost = 100
     private var audioABOriginal = false
@@ -264,6 +276,18 @@ class PlaybackService : MediaSessionService() {
             eqDoublePrecisionEnabled = args.getBoolean(
                 PlaybackEffects.EXTRA_EQ_DOUBLE_PRECISION, eqDoublePrecisionEnabled
             )
+            compressorHybridDetectorEnabled = args.getBoolean(
+                PlaybackEffects.EXTRA_COMPRESSOR_HYBRID, compressorHybridDetectorEnabled
+            )
+            compressorDetectorBlend = args.getFloat(
+                PlaybackEffects.EXTRA_COMPRESSOR_BLEND, compressorDetectorBlend
+            ).coerceIn(0f, 1f)
+            compressorSidechainHighPassHz = args.getFloat(
+                PlaybackEffects.EXTRA_COMPRESSOR_HPF, compressorSidechainHighPassHz
+            ).coerceIn(20f, 500f)
+            compressorKneeDb = args.getFloat(
+                PlaybackEffects.EXTRA_COMPRESSOR_KNEE, compressorKneeDb
+            ).coerceIn(0f, 18f)
             equalizerEnabled = args.getBoolean(PlaybackEffects.EXTRA_EQ_ENABLED, equalizerEnabled)
             bassBoostEnabled = args.getBoolean(PlaybackEffects.EXTRA_BASS_ENABLED, bassBoostEnabled)
             bassStrength = args.getInt(PlaybackEffects.EXTRA_BASS_STRENGTH, bassStrength).coerceIn(0, 1000)
@@ -409,6 +433,10 @@ class PlaybackService : MediaSessionService() {
             compressorAttackMs = compressorAttackMs,
             compressorReleaseMs = compressorReleaseMs,
             compressorMakeupDb = compressorMakeupDb,
+            compressorHybridDetectorEnabled = compressorHybridDetectorEnabled,
+            compressorDetectorBlend = compressorDetectorBlend,
+            compressorSidechainHighPassHz = compressorSidechainHighPassHz,
+            compressorKneeDb = compressorKneeDb,
             limiterReleaseMs = limiterReleaseMs,
             multibandEnabled = multibandEnabled,
             normalizationEnabled = true,
@@ -506,6 +534,10 @@ class PlaybackService : MediaSessionService() {
         putFloat(PlaybackEffects.SESSION_INTEGRATED_LUFS, meter.integratedLufs)
         putBoolean(PlaybackEffects.SESSION_ADVANCED_GAIN_STAGING, advancedGainStagingEnabled)
         putBoolean(PlaybackEffects.SESSION_EQ_DOUBLE_PRECISION, eqDoublePrecisionEnabled)
+        putBoolean(PlaybackEffects.SESSION_COMPRESSOR_HYBRID, compressorHybridDetectorEnabled)
+        putFloat(PlaybackEffects.SESSION_COMPRESSOR_BLEND, compressorDetectorBlend)
+        putFloat(PlaybackEffects.SESSION_COMPRESSOR_HPF, compressorSidechainHighPassHz)
+        putFloat(PlaybackEffects.SESSION_COMPRESSOR_KNEE, compressorKneeDb)
         putFloat(PlaybackEffects.SESSION_GAIN_REQUESTED_DB, meter.telemetry.requestedGainDb)
         putFloat(PlaybackEffects.SESSION_GAIN_APPLIED_DB, meter.telemetry.appliedGainDb)
         putFloat(PlaybackEffects.SESSION_LOW_BAND_INPUT_DBFS, meter.telemetry.lowBandInputDbfs)
@@ -548,6 +580,10 @@ class PlaybackService : MediaSessionService() {
         compressorAttackMs = preferences.getFloat("compressor_attack", 6f).coerceIn(1f, 100f)
         compressorReleaseMs = preferences.getFloat("compressor_release", 120f).coerceIn(10f, 1_000f)
         compressorMakeupDb = preferences.getFloat("compressor_makeup", 0f).coerceIn(-12f, 12f)
+        compressorHybridDetectorEnabled = preferences.getBoolean("compressor_hybrid_detector", false)
+        compressorDetectorBlend = preferences.getFloat("compressor_detector_blend", 0.5f).coerceIn(0f, 1f)
+        compressorSidechainHighPassHz = preferences.getFloat("compressor_sidechain_hpf_hz", 120f).coerceIn(20f, 500f)
+        compressorKneeDb = preferences.getFloat("compressor_knee_db", 6f).coerceIn(0f, 18f)
         advancedGainStagingEnabled = preferences.getBoolean("advanced_gain_staging", false)
         eqDoublePrecisionEnabled = preferences.getBoolean("eq_double_precision", false)
         batAudioEnabled = preferences.getBoolean(
@@ -578,6 +614,10 @@ class PlaybackService : MediaSessionService() {
             .putFloat("compressor_attack", compressorAttackMs)
             .putFloat("compressor_release", compressorReleaseMs)
             .putFloat("compressor_makeup", compressorMakeupDb)
+            .putBoolean("compressor_hybrid_detector", compressorHybridDetectorEnabled)
+            .putFloat("compressor_detector_blend", compressorDetectorBlend)
+            .putFloat("compressor_sidechain_hpf_hz", compressorSidechainHighPassHz)
+            .putFloat("compressor_knee_db", compressorKneeDb)
             .putBoolean("advanced_gain_staging", advancedGainStagingEnabled)
             .putBoolean("eq_double_precision", eqDoublePrecisionEnabled)
             .putString("eq_gains", bandGainsTenthDb.joinToString(","))

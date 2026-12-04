@@ -75,6 +75,91 @@ class BatAudioMeasurementValidationTest {
     }
 
     @Test
+    fun productionFourTimesInterpolatorUnderReadIsMeasuredAgainstThirtyTwoTimesReference() {
+        val sampleRates = intArrayOf(44_100, 48_000, 96_000)
+        var worstUnderReadDb = 0.0
+        var worstCase = ""
+        var worstOffline8xUnderReadDb = 0.0
+        var worstOffline8xCase = ""
+
+        for (rate in sampleRates) {
+            val frames = rate / 10
+            val cases = ArrayList<Pair<String, FloatArray>>()
+            for (phaseIndex in 0 until 8) {
+                val phase = phaseIndex * PI / 4.0
+                cases += "sine_${phaseIndex}" to FloatArray(frames) { i ->
+                    (0.92 * sin(2.0 * PI * 0.231 * i + phase)).toFloat()
+                }
+            }
+            cases += "transients" to FloatArray(frames) { i ->
+                when (i % 997) {
+                    0 -> 1.4f
+                    1 -> -1.1f
+                    2 -> 0.8f
+                    else -> 0f
+                }
+            }
+            cases += "music_like" to FloatArray(frames) { i ->
+                val t = i.toDouble() / rate
+                (0.55 * sin(2.0 * PI * 61.0 * t + 0.17) +
+                    0.36 * sin(2.0 * PI * 997.0 * t + 1.13) +
+                    0.24 * sin(2.0 * PI * 6_113.0 * t + 2.21) +
+                    0.15 * sin(2.0 * PI * 12_317.0 * t + 0.71)).toFloat()
+            }
+
+            for ((name, samples) in cases) {
+                val fourX = truePeakFourXProductionTaps(samples)
+                val reference8x = truePeakReference(samples, oversample = 8)
+                val reference32x = truePeakReference(samples, oversample = 32)
+                val underReadDb = 20.0 * log10(reference32x / fourX.coerceAtLeast(1e-12))
+                val offline8xUnderReadDb = 20.0 * log10(reference32x / reference8x.coerceAtLeast(1e-12))
+                if (underReadDb > worstUnderReadDb) {
+                    worstUnderReadDb = underReadDb
+                    worstCase = "${rate}Hz/$name"
+                }
+                if (offline8xUnderReadDb > worstOffline8xUnderReadDb) {
+                    worstOffline8xUnderReadDb = offline8xUnderReadDb
+                    worstOffline8xCase = "${rate}Hz/$name"
+                }
+            }
+        }
+
+        println(
+            "TP_UNDERREAD_4X worst_underread_db=${"%.4f".format(java.util.Locale.US, worstUnderReadDb)} " +
+                "case=$worstCase reference=32x"
+        )
+        println(
+            "TP_UNDERREAD_OFFLINE_8X worst_underread_db=${"%.4f".format(java.util.Locale.US, worstOffline8xUnderReadDb)} " +
+                "case=$worstOffline8xCase reference=32x"
+        )
+        assertTrue(
+            "offline 8x estimator under-read exceeded 0.20 dB: $worstOffline8xUnderReadDb dB at $worstOffline8xCase",
+            worstOffline8xUnderReadDb <= 0.20
+        )
+        assertTrue(
+            "4x detector under-read exceeded 0.75 dB: $worstUnderReadDb dB at $worstCase",
+            worstUnderReadDb <= 0.75
+        )
+    }
+
+    /** Test-side direct implementation using the exact production FIR coefficients. */
+    private fun truePeakFourXProductionTaps(input: FloatArray): Double {
+        var peak = input.maxOf { abs(it.toDouble()) }
+        for (base in 8 until input.size - 8) {
+            for (phase in 0 until 4) {
+                var interpolated = 0.0
+                for (tap in 0 until 16) {
+                    val sampleIndex = base - 7 + tap
+                    interpolated += input[sampleIndex].toDouble() *
+                        LookaheadTruePeakLimiter.interpolationCoefficientForTest(phase, tap)
+                }
+                peak = max(peak, abs(interpolated))
+            }
+        }
+        return peak
+    }
+
+    @Test
     fun loudnessLevelScalingIsConsistentForMonoAndStereo() {
         val rate = 48_000
         val monoQuiet = sine(rate, 3, 1, 0.1)

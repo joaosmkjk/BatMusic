@@ -62,4 +62,48 @@ class BatAudioTelemetryTest {
         assertEquals(0f, telemetry.midBandGainDb, 0.02f)
         assertEquals(0f, telemetry.highBandGainDb, 0.02f)
     }
+
+    @Test
+    fun multibandTelemetryReportsPerBandReductionWhenDynamicsAreActive() {
+        val settings = BatAudioSettings(
+            enabled = true,
+            limiterEnabled = false,
+            batBoost = 100,
+            compressorEnabled = false,
+            multibandEnabled = true,
+            multibandThresholdDb = -30f,
+            multibandRatio = 4f
+        )
+        val engine = AudioEngine()
+        engine.configure(settings)
+        engine.processor.configure(AudioProcessor.AudioFormat(48_000, 1, C.ENCODING_PCM_FLOAT))
+        engine.processor.flush()
+
+        repeat(4) { block ->
+            val input = ByteBuffer.allocateDirect(4_096 * 4).order(ByteOrder.nativeOrder())
+            repeat(4_096) { frame ->
+                val t = (block * 4_096 + frame).toDouble() / 48_000.0
+                val sample = (
+                    0.5 * sin(2.0 * PI * 60.0 * t) +
+                        0.05 * sin(2.0 * PI * 1_000.0 * t) +
+                        0.03 * sin(2.0 * PI * 8_000.0 * t)
+                    ).toFloat()
+                input.putFloat(sample)
+            }
+            input.flip()
+            engine.processor.queueInput(input)
+        }
+
+        val telemetry = engine.meter().telemetry
+        println(
+            "BAT_MULTIBAND low_gain_db=${telemetry.lowBandGainDb} " +
+                "mid_gain_db=${telemetry.midBandGainDb} high_gain_db=${telemetry.highBandGainDb}"
+        )
+        assertTrue("low band should show real gain reduction", telemetry.lowBandGainDb < -1f)
+        assertTrue("low band output energy should be lower than input", telemetry.lowBandOutputDbfs < telemetry.lowBandInputDbfs)
+        assertTrue("all band energies should be finite",
+            telemetry.lowBandOutputDbfs.isFinite() &&
+                telemetry.midBandOutputDbfs.isFinite() &&
+                telemetry.highBandOutputDbfs.isFinite())
+    }
 }
