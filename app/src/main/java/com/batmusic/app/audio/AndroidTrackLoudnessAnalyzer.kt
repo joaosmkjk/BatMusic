@@ -19,7 +19,7 @@ import kotlin.math.pow
  * Decodes a media URI off the UI/playback thread and streams decoded PCM into
  * bounded-memory meters. Cancellation always releases codec and extractor.
  *
- * The caller supplies a fingerprint derived from URI + size + modified time.
+ * The caller supplies a shared fingerprint. Unknown metadata disables cache reads and writes.
  * The cache is only populated after the decoder reaches EOS successfully.
  */
 class AndroidTrackLoudnessAnalyzer(
@@ -30,13 +30,14 @@ class AndroidTrackLoudnessAnalyzer(
 
     suspend fun analyze(
         uri: Uri,
-        fingerprint: String,
+        fingerprint: TrackFingerprint,
         durationMs: Long,
         onProgress: ((Long, Long) -> Unit)? = null
     ): TrackLoudnessRecord = withContext(Dispatchers.IO) {
-        require(fingerprint.isNotBlank())
         val mediaKey = uri.toString()
-        cache.get(mediaKey, fingerprint)?.let { return@withContext it }
+        if (fingerprint.cacheable) {
+            cache.get(mediaKey, fingerprint.value)?.let { return@withContext it }
+        }
 
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -149,14 +150,14 @@ class AndroidTrackLoudnessAnalyzer(
             check(sawOutputFormat && decodedFrames > 0L) { "No decoded audio frames" }
             val record = TrackLoudnessRecord(
                 mediaKey = mediaKey,
-                fingerprint = fingerprint,
+                fingerprint = fingerprint.value,
                 durationMs = decodedFrames * 1_000L / sampleRate,
                 sampleRate = sampleRate,
                 channels = channels,
                 integratedLufs = meter!!.integratedLufs,
                 truePeakDbtp = truePeak!!.finishDbtp()
             )
-            cache.put(record)
+            if (fingerprint.cacheable) cache.put(record)
             record
         } catch (cancelled: CancellationException) {
             throw cancelled

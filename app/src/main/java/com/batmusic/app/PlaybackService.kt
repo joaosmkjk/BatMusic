@@ -4,10 +4,10 @@ import android.app.PendingIntent
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.provider.MediaStore
 import com.batmusic.app.audio.AndroidTrackLoudnessAnalyzer
 import com.batmusic.app.audio.AudioPathMonitor
 import com.batmusic.app.audio.ObservedAudioSink
+import com.batmusic.app.audio.TrackFingerprintProvider
 import com.batmusic.app.audio.LoudnessNormalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -477,20 +477,7 @@ class PlaybackService : MediaSessionService() {
         normalizationJob = normalizationScope.launch {
             val gain = try {
                 val fingerprint = withContext(Dispatchers.IO) {
-                    val metadata = contentResolver.query(
-                        uri,
-                        arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
-                        null, null, null
-                    )?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val sizeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                            val modifiedIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                            val size = if (sizeIndex >= 0) cursor.getLong(sizeIndex) else -1L
-                            val modified = if (modifiedIndex >= 0) cursor.getLong(modifiedIndex) else -1L
-                            "$size:$modified"
-                        } else "unknown"
-                    } ?: "unknown"
-                    "normalizer-v1|$uri|$metadata"
+                    TrackFingerprintProvider.fromContentUri(contentResolver, uri)
                 }
                 val record = AndroidTrackLoudnessAnalyzer(applicationContext)
                     .analyze(uri, fingerprint, durationMs)

@@ -1,7 +1,6 @@
 package com.batmusic.app.audio
 
 import android.content.Context
-import android.provider.MediaStore
 import com.batmusic.app.data.Song
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +35,8 @@ class LibraryLoudnessScanner(context: Context) {
 
         for ((index, song) in songs.withIndex()) {
             coroutineContext.ensureActive()
-            val fingerprint = fingerprint(song)
-            val cached = cache.get(song.uri.toString(), fingerprint)
+            val fingerprint = TrackFingerprintProvider.fromContentUri(appContext.contentResolver, song.uri)
+            val cached = if (fingerprint.cacheable) cache.get(song.uri.toString(), fingerprint.value) else null
             if (cached != null) {
                 cachedCount++
                 records += cached
@@ -61,25 +60,5 @@ class LibraryLoudnessScanner(context: Context) {
                 song.title, song.duration, song.duration))
         }
         LibraryAnalysisResult(analyzed, cachedCount, failed, records)
-    }
-
-    private fun fingerprint(song: Song): String {
-        var size = -1L
-        var modified = -1L
-        runCatching {
-            appContext.contentResolver.query(
-                song.uri,
-                arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
-                null, null, null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val sizeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                    val modifiedIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                    if (sizeIndex >= 0) size = cursor.getLong(sizeIndex)
-                    if (modifiedIndex >= 0) modified = cursor.getLong(modifiedIndex)
-                }
-            }
-        }
-        return "v${TrackLoudnessRecord.CURRENT_VERSION};uri=${song.uri};size=$size;modified=$modified"
     }
 }
