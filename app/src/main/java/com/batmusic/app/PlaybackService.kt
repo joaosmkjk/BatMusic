@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import com.batmusic.app.audio.AndroidTrackLoudnessAnalyzer
+import com.batmusic.app.audio.AudioPathMonitor
+import com.batmusic.app.audio.ObservedAudioSink
 import com.batmusic.app.audio.LoudnessNormalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +79,12 @@ internal object PlaybackEffects {
     const val SESSION_EQ_SUPPORTED = "audio_eq_supported"
     const val SESSION_BASS_SUPPORTED = "audio_bass_supported"
     const val SESSION_EFFECT_STATUS = "audio_effect_status"
+    const val SESSION_AUDIO_PATH = "audio_pipeline_path"
+    const val SESSION_AUDIO_INPUT_MIME = "audio_pipeline_input_mime"
+    const val SESSION_AUDIO_INPUT_SAMPLE_RATE = "audio_pipeline_input_sample_rate"
+    const val SESSION_AUDIO_INPUT_CHANNELS = "audio_pipeline_input_channels"
+    const val SESSION_AUDIO_INPUT_ENCODING = "audio_pipeline_input_encoding"
+    const val SESSION_AUDIO_OUTPUT_ENCODING = "audio_pipeline_output_encoding"
     const val SESSION_OUTPUT_PEAK = "audio_output_peak"
     const val SESSION_LIMITER_ACTIVE = "audio_limiter_active"
     const val SESSION_CLIP_BLOCKS = "audio_clip_blocks"
@@ -214,6 +222,7 @@ class PlaybackService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             // Integrated loudness belongs to one track, never to the whole playback session.
             audioEngine.processor.resetTrackLoudness()
+            audioEngine.audioPathMonitor.resetForTrack()
             scheduleTrackNormalization(mediaItem)
         }
 
@@ -382,11 +391,11 @@ class PlaybackService : MediaSessionService() {
 
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
+                ObservedAudioSink(DefaultAudioSink.Builder(context)
                     .setAudioProcessors(arrayOf<AudioProcessor>(audioEngine.processor))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .build()
+                    .build(), audioEngine.audioPathMonitor, audioEngine.processor)
         }
         player = ExoPlayer.Builder(this)
             .setRenderersFactory(renderersFactory)
@@ -521,6 +530,12 @@ class PlaybackService : MediaSessionService() {
         putBoolean(PlaybackEffects.SESSION_EQ_SUPPORTED, audioEngine.processor.pcmProcessingSupported)
         putBoolean(PlaybackEffects.SESSION_BASS_SUPPORTED, audioEngine.processor.pcmProcessingSupported)
         putString(PlaybackEffects.SESSION_EFFECT_STATUS, currentEffectStatus())
+        putString(PlaybackEffects.SESSION_AUDIO_PATH, audioEngine.audioPathMonitor.state.name.lowercase())
+        audioEngine.audioPathMonitor.inputMimeType?.let { putString(PlaybackEffects.SESSION_AUDIO_INPUT_MIME, it) }
+        putInt(PlaybackEffects.SESSION_AUDIO_INPUT_SAMPLE_RATE, audioEngine.audioPathMonitor.inputSampleRate)
+        putInt(PlaybackEffects.SESSION_AUDIO_INPUT_CHANNELS, audioEngine.audioPathMonitor.inputChannelCount)
+        putInt(PlaybackEffects.SESSION_AUDIO_INPUT_ENCODING, audioEngine.audioPathMonitor.inputEncoding)
+        putInt(PlaybackEffects.SESSION_AUDIO_OUTPUT_ENCODING, audioEngine.audioPathMonitor.outputEncoding)
         val meter = audioEngine.meter()
         putFloat(PlaybackEffects.SESSION_OUTPUT_PEAK, meter.peak)
         putBoolean(PlaybackEffects.SESSION_LIMITER_ACTIVE, meter.limiterActive)
@@ -560,8 +575,13 @@ class PlaybackService : MediaSessionService() {
     private fun currentEffectStatus(): String = when {
         audioABOriginal -> "A/B • áudio original"
         !batAudioEnabled -> "Bat Audio pronto • Flat"
-        !audioEngine.processor.pcmProcessingSupported -> "Efeitos configurados • aguardando PCM compatível."
-        else -> "PCM ativo • compressor ${if (compressorEnabled) "ligado" else "desligado"} • limiter de pico ligado."
+        audioEngine.audioPathMonitor.state == AudioPathMonitor.State.PCM_PROCESSED ->
+            "BATBOOST X ativo • PCM • compressor ${if (compressorEnabled) "ligado" else "desligado"} • limiter de pico ligado."
+        audioEngine.audioPathMonitor.state == AudioPathMonitor.State.PASSTHROUGH ->
+            "BATBOOST X inativo • passthrough codificado."
+        audioEngine.audioPathMonitor.state == AudioPathMonitor.State.OFFLOAD ->
+            "BATBOOST X inativo • offload de áudio."
+        else -> "Processamento BATBOOST X não confirmado para este formato."
     }
 
     private fun loadEffectSettings() {

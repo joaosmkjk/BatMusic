@@ -64,6 +64,8 @@ data class BatAudioSettings(
 /** PCM processor installed in ExoPlayer's DefaultAudioSink; it never changes system volume. */
 @UnstableApi
 class BatAudioProcessor : BaseAudioProcessor() {
+    @Volatile var audioPathMonitor: AudioPathMonitor? = null
+
     @Volatile var settings = BatAudioSettings()
         set(value) {
             field = value
@@ -149,6 +151,7 @@ class BatAudioProcessor : BaseAudioProcessor() {
         channels = inputAudioFormat.channelCount
         sampleRate = inputAudioFormat.sampleRate
         configuredEncoding = inputAudioFormat.encoding
+        audioPathMonitor?.onProcessorConfigured(inputAudioFormat)
         filters = createFilters(settings)
         gainStagingPlan = BatGainStaging.plan(settings, sampleRate)
         truePeakLimiter = if (formatSupported) {
@@ -265,6 +268,13 @@ class BatAudioProcessor : BaseAudioProcessor() {
         }
 
         val encoding = inputAudioFormat.encoding
+        // One volatile flag update on the first PCM block confirms the configured processor
+        // actually received audio. No allocation, lock, I/O or logging is performed here.
+        val pathMonitor = audioPathMonitor
+        if (pathMonitor?.state != AudioPathMonitor.State.PCM_PROCESSED) {
+            pathMonitor?.markPcmProcessed(sampleRate, channels, encoding)
+        }
+
         val bytesPerSample = bytesPerSample(encoding)
         val sampleCount = byteCount / bytesPerSample
         val frameCount = sampleCount / channels
@@ -365,6 +375,12 @@ class BatAudioProcessor : BaseAudioProcessor() {
         if (limiterActive) clippingBlocks += 1
         if (visualizerEnabled) captureSamples(outputSamples, writtenFrames)
         output.flip()
+    }
+
+    /** Called at the sink boundary so a later encoded format cannot inherit stale PCM support. */
+    fun resetForSinkConfiguration() {
+        formatSupported = false
+        pcmProcessingSupported = false
     }
 
     private fun processEffects(samples: FloatArray, frameCount: Int, config: BatAudioSettings) {

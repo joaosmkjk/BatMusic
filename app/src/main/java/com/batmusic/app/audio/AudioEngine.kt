@@ -35,7 +35,8 @@ data class AudioVisualizerFrame(val waveform: FloatArray, val spectrum: FloatArr
 /** Owns the single PCM processor and exposes an immutable snapshot to the service/UI layer. */
 @UnstableApi
 class AudioEngine {
-    val processor = BatAudioProcessor()
+    val audioPathMonitor = AudioPathMonitor()
+    val processor = BatAudioProcessor().also { it.audioPathMonitor = audioPathMonitor }
     @Volatile private var currentSettings = BatAudioSettings()
     @Volatile var visualizerMode: String = "OFF"
         private set
